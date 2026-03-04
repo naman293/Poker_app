@@ -1,28 +1,42 @@
 import { motion } from "framer-motion";
-import { Trophy, Flame, Target, TrendingUp } from "lucide-react";
+import { Trophy, Flame, Target, TrendingUp, LogOut } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { Button } from "@/components/ui/button";
 
-const stats = [
-  { label: "Sessions", value: "47", icon: Target },
-  { label: "Win Rate", value: "62%", icon: TrendingUp },
-  { label: "Best Streak", value: "5", icon: Flame },
-  { label: "Trophies", value: "3", icon: Trophy },
-];
+
 
 const ProfilePanel = () => {
+  const { profile, signOut } = useAuth();
+
+  // Defaults if profile is still loading or partially completed
+  const username = profile?.username || "Player";
+  const initials = username.substring(0, 2).toUpperCase();
+  const joinDate = profile?.created_at
+    ? new Date(profile.created_at).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+    : "Recently";
+
   return (
     <aside className="w-72 border-l border-border p-5 flex flex-col gap-5 overflow-y-auto">
       {/* Profile card */}
       <motion.div
-        className="glass-card p-5 text-center"
+        className="glass-card p-5 text-center relative"
         initial={{ opacity: 0, x: 20 }}
         animate={{ opacity: 1, x: 0 }}
         transition={{ delay: 0.3 }}
       >
         <div className="w-16 h-16 rounded-full bg-gradient-to-br from-primary to-accent mx-auto mb-3 flex items-center justify-center text-primary-foreground text-xl font-bold font-heading">
-          TT
+          {initials}
         </div>
-        <h3 className="font-heading font-semibold">TableTales Player</h3>
-        <p className="text-xs text-muted-foreground mt-1">Joined March 2026</p>
+        <h3 className="font-heading font-semibold truncate px-2">{username}</h3>
+        <p className="text-xs text-muted-foreground mt-1">Joined {joinDate}</p>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={signOut}
+          className="absolute top-2 right-2 h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+        >
+          <LogOut className="h-4 w-4" />
+        </Button>
       </motion.div>
 
       {/* Quick stats */}
@@ -34,13 +48,26 @@ const ProfilePanel = () => {
       >
         <h4 className="text-sm font-heading font-semibold mb-3">Your Stats</h4>
         <div className="grid grid-cols-2 gap-3">
-          {stats.map((stat) => (
-            <div key={stat.label} className="text-center p-2 rounded-lg bg-muted/50">
-              <stat.icon className="w-4 h-4 text-primary mx-auto mb-1" />
-              <p className="text-lg font-bold font-heading">{stat.value}</p>
-              <p className="text-[10px] text-muted-foreground">{stat.label}</p>
-            </div>
-          ))}
+          <div className="text-center p-2 rounded-lg bg-muted/50 border border-primary/10">
+            <Target className="w-4 h-4 text-primary mx-auto mb-1" />
+            <p className="text-lg font-bold font-heading">{profile?.total_sessions || 0}</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Sessions</p>
+          </div>
+          <div className="text-center p-2 rounded-lg bg-muted/50 border border-primary/10">
+            <Trophy className="w-4 h-4 text-accent mx-auto mb-1" />
+            <p className="text-lg font-bold font-heading">{profile?.total_winnings || 0}</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Winnings</p>
+          </div>
+          <div className="text-center p-2 rounded-lg bg-muted/50 border border-primary/10">
+            <TrendingUp className="w-4 h-4 text-success mx-auto mb-1" />
+            <p className="text-lg font-bold font-heading">0%</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Win Rate</p>
+          </div>
+          <div className="text-center p-2 rounded-lg bg-muted/50 border border-primary/10">
+            <Flame className="w-4 h-4 text-destructive mx-auto mb-1" />
+            <p className="text-lg font-bold font-heading">0</p>
+            <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Streak</p>
+          </div>
         </div>
       </motion.div>
 

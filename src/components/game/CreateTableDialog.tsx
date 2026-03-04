@@ -12,6 +12,7 @@ import { Slider } from "@/components/ui/slider";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Users, Timer, Coins, Layers, Zap, Copy, Share2, Check, Loader2, PartyPopper } from "lucide-react";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface CreateTableDialogProps {
   open: boolean;
@@ -20,6 +21,7 @@ interface CreateTableDialogProps {
 
 const CreateTableDialog = ({ open, onOpenChange }: CreateTableDialogProps) => {
   const navigate = useNavigate();
+  const { user, profile } = useAuth();
   const [config, setConfig] = useState({
     tableName: "",
     smallBlind: 10,
@@ -36,9 +38,13 @@ const CreateTableDialog = ({ open, onOpenChange }: CreateTableDialogProps) => {
   const [copied, setCopied] = useState(false);
 
   const handleCreate = async () => {
+    if (!user) {
+      toast.error("You must be logged in to create a table");
+      return;
+    }
     setIsCreating(true);
     try {
-      const session = await createSession(config);
+      const session = await createSession(config, user.id);
       setCreatedSession({ inviteCode: session.inviteCode, id: session.id, hostId: session.hostId });
       toast.success("Table created!");
     } catch (error) {
@@ -75,10 +81,10 @@ const CreateTableDialog = ({ open, onOpenChange }: CreateTableDialogProps) => {
   };
 
   const handleEnterTable = async () => {
-    if (!createdSession) return;
+    if (!createdSession || !user) return;
     try {
       // Host automatically joins their own table
-      await joinSession(createdSession.id, "Host", createdSession.hostId);
+      await joinSession(createdSession.id, profile?.username || "Host", createdSession.hostId);
     } catch (e: any) {
       if (!e.message.includes("already joined")) {
         console.error(e);

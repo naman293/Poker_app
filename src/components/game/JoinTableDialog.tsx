@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { LogIn, Loader2, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { getSessionByCode, joinSession } from "@/services/sessionService";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface JoinTableDialogProps {
     open: boolean;
@@ -17,13 +18,19 @@ interface JoinTableDialogProps {
 
 const JoinTableDialog = ({ open, onOpenChange, defaultCode = "" }: JoinTableDialogProps) => {
     const navigate = useNavigate();
+    const { user, profile } = useAuth();
     const [inviteCode, setInviteCode] = useState(defaultCode);
-    const [playerName, setPlayerName] = useState("");
+
     const [isJoining, setIsJoining] = useState(false);
     const [errorStatus, setErrorStatus] = useState<string | null>(null);
 
     const handleJoin = async () => {
-        if (!inviteCode || !playerName) {
+        if (!user || !profile) {
+            setErrorStatus("You must be logged in to join.");
+            return;
+        }
+
+        if (!inviteCode) {
             setErrorStatus("Please enter both an invite code and your name.");
             return;
         }
@@ -44,7 +51,7 @@ const JoinTableDialog = ({ open, onOpenChange, defaultCode = "" }: JoinTableDial
                 return;
             }
 
-            await joinSession(session.id, playerName);
+            await joinSession(session.id, profile.username, user.id);
 
             toast.success("Successfully joined the table!");
             onOpenChange(false);
@@ -90,20 +97,6 @@ const JoinTableDialog = ({ open, onOpenChange, defaultCode = "" }: JoinTableDial
                         />
                     </div>
 
-                    <div className="space-y-2">
-                        <Label className="text-xs text-muted-foreground">Display Name</Label>
-                        <Input
-                            placeholder="Your Name"
-                            value={playerName}
-                            onChange={(e) => {
-                                setPlayerName(e.target.value);
-                                setErrorStatus(null);
-                            }}
-                            className="bg-muted/50 border-border/50"
-                            maxLength={15}
-                        />
-                    </div>
-
                     <AnimatePresence>
                         {errorStatus && (
                             <motion.div
@@ -123,13 +116,13 @@ const JoinTableDialog = ({ open, onOpenChange, defaultCode = "" }: JoinTableDial
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)} disabled={isJoining}>
                         Cancel
                     </Button>
-                    <Button variant="glow" size="sm" onClick={handleJoin} disabled={isJoining || !inviteCode || !playerName}>
+                    <Button variant="glow" size="sm" onClick={handleJoin} disabled={isJoining || !inviteCode}>
                         {isJoining ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
                         {isJoining ? "Joining..." : "Join Table"}
                     </Button>
                 </DialogFooter>
             </DialogContent>
-        </Dialog>
+        </Dialog >
     );
 };
 

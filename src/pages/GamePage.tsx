@@ -13,6 +13,7 @@ import PlayingCard from "@/components/game/PlayingCard";
 import ChipStack from "@/components/game/ChipStack";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 import { getSessionById, getSessionPlayers, updateSessionStatus, type Session, type SessionPlayer } from "@/services/sessionService";
 import { startHand, advanceStreet, resolveHand, applyPlayerAction, type ActivePlayer } from "@/services/gameService";
 import type { Card } from "@/services/pokerEngine";
@@ -67,6 +68,7 @@ const GamePage = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const sessionId = searchParams.get("session");
+  const { user } = useAuth();
 
   // Session & players
   const [session, setSession] = useState<Session | null>(null);
@@ -176,8 +178,9 @@ const GamePage = () => {
 
   // ─── Game Actions ────────────────────────────────────────────────────────
 
-  // For this MVP, "my player" = the host (mock-user-123 seat 0)
-  const MY_PLAYER_ID = "mock-user-123";
+  // ─── Game Actions ────────────────────────────────────────────────────────
+
+  const MY_PLAYER_ID = user?.id || "";
   const myPlayer = players.find(p => p.player_id === MY_PLAYER_ID);
   const myPlayerActive = myPlayer ? sessionPlayerToActivePlayer(myPlayer) : null;
 

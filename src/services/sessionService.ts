@@ -38,7 +38,7 @@ export interface SessionPlayer {
   joined_at: string;
 }
 
-export const createSession = async (config: SessionConfig, hostId: string = "mock-user-123"): Promise<Session> => {
+export const createSession = async (config: SessionConfig, hostId: string): Promise<Session> => {
   const inviteCode = "TT-" + Math.random().toString(36).substring(2, 8).toUpperCase();
   const newSession = {
     inviteCode: inviteCode,
@@ -139,7 +139,7 @@ export const updateSessionStatus = async (sessionId: string, status: "waiting" |
   }
 };
 
-export const joinSession = async (sessionId: string, playerName: string, playerId: string = `mock-player-${Date.now()}`): Promise<SessionPlayer> => {
+export const joinSession = async (sessionId: string, playerName: string, playerId: string): Promise<SessionPlayer> => {
   const newPlayer = {
     session_id: sessionId,
     player_id: playerId,

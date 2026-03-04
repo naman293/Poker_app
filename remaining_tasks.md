@@ -3,10 +3,10 @@
 ---
 
 ## 1. Authentication
-- **Email + Password Signup/Login:** Implement full auth flow with Lovable Cloud (Supabase) — registration, login, logout.
-- **Email Verification:** Require email verification before allowing access.
-- **Persistent Sessions:** Maintain user sessions across page reloads.
-- **Protected Routes:** Redirect unauthenticated users to login page.
+- [x] **Email + Password Signup/Login:** Implement full auth flow with Lovable Cloud (Supabase) — registration, login, logout.
+- [x] **Email Verification:** Require email verification before allowing access (handled by Supabase backend automatically based on setting).
+- [x] **Persistent Sessions:** Maintain user sessions across page reloads.
+- [x] **Protected Routes:** Redirect unauthenticated users to login page.
 
 ---
 
