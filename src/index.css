@@ -1,0 +1,145 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --font-heading: 'Space Grotesk', sans-serif;
+    --font-body: 'Inter', sans-serif;
+
+    /* Luna palette - deep ocean blues */
+    --background: 203 97% 8%;
+    --foreground: 190 60% 90%;
+
+    --card: 203 90% 12%;
+    --card-foreground: 190 60% 90%;
+
+    --popover: 203 90% 10%;
+    --popover-foreground: 190 60% 90%;
+
+    --primary: 186 40% 54%;
+    --primary-foreground: 203 97% 8%;
+
+    --secondary: 200 60% 22%;
+    --secondary-foreground: 190 60% 85%;
+
+    --muted: 203 50% 16%;
+    --muted-foreground: 200 25% 55%;
+
+    --accent: 174 55% 75%;
+    --accent-foreground: 203 97% 8%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 203 40% 20%;
+    --input: 203 40% 18%;
+    --ring: 186 40% 54%;
+
+    --radius: 0.75rem;
+
+    /* Custom tokens */
+    --glass: 203 90% 14%;
+    --glass-border: 203 40% 24%;
+    --glow: 186 60% 50%;
+    --success: 160 60% 45%;
+    --success-foreground: 160 60% 95%;
+    --warning: 38 92% 50%;
+    --gold: 43 96% 56%;
+
+    --sidebar-background: 203 97% 6%;
+    --sidebar-foreground: 190 40% 70%;
+    --sidebar-primary: 186 40% 54%;
+    --sidebar-primary-foreground: 203 97% 8%;
+    --sidebar-accent: 203 50% 14%;
+    --sidebar-accent-foreground: 190 60% 85%;
+    --sidebar-border: 203 40% 16%;
+    --sidebar-ring: 186 40% 54%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-body);
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading);
+  }
+}
+
+@layer components {
+  .glass-card {
+    @apply rounded-xl border border-border/50;
+    background: linear-gradient(
+      135deg,
+      hsl(var(--glass) / 0.8),
+      hsl(var(--glass) / 0.4)
+    );
+    backdrop-filter: blur(20px);
+    box-shadow:
+      0 4px 30px hsl(var(--background) / 0.3),
+      inset 0 1px 0 hsl(var(--glass-border) / 0.3);
+  }
+
+  .glass-card-hover {
+    @apply glass-card transition-all duration-300;
+  }
+  .glass-card-hover:hover {
+    border-color: hsl(var(--primary) / 0.4);
+    box-shadow:
+      0 8px 40px hsl(var(--glow) / 0.15),
+      inset 0 1px 0 hsl(var(--glass-border) / 0.4);
+    transform: translateY(-2px);
+  }
+
+  .glow-text {
+    text-shadow: 0 0 20px hsl(var(--glow) / 0.4);
+  }
+
+  .nav-icon {
+    @apply flex items-center justify-center w-11 h-11 rounded-xl transition-all duration-200;
+  }
+  .nav-icon:hover {
+    background: hsl(var(--sidebar-accent));
+  }
+  .nav-icon.active {
+    background: hsl(var(--primary) / 0.15);
+    color: hsl(var(--primary));
+    box-shadow: 0 0 15px hsl(var(--glow) / 0.2);
+  }
+
+  .chip-bounce {
+    animation: chipBounce 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .squish-button {
+    @apply transition-transform duration-150;
+  }
+  .squish-button:active {
+    transform: scale(0.95);
+  }
+}
+
+@keyframes chipBounce {
+  0% { transform: translateY(-8px) scale(0.95); opacity: 0; }
+  60% { transform: translateY(2px) scale(1.02); }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 5px hsl(var(--glow) / 0.3); }
+  50% { box-shadow: 0 0 20px hsl(var(--glow) / 0.6); }
+}
