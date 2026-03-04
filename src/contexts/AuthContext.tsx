@@ -34,7 +34,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setSession(session);
             setUser(session?.user ?? null);
             if (session?.user) {
-                fetchProfile(session.user.id);
+                fetchProfile(session.user.id, session.user);
             } else {
                 setLoading(false);
             }
@@ -47,7 +47,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setSession(session);
             setUser(session?.user ?? null);
             if (session?.user) {
-                await fetchProfile(session.user.id);
+                await fetchProfile(session.user.id, session.user);
             } else {
                 setProfile(null);
                 setLoading(false);
@@ -59,7 +59,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         };
     }, []);
 
-    const fetchProfile = async (userId: string) => {
+    const fetchProfile = async (userId: string, authUser?: User) => {
         try {
             const { data, error } = await supabase
                 .from("profiles")
@@ -67,10 +67,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 .eq("id", userId)
                 .single();
 
-            if (error && error.code !== "PGRST116") {
-                console.error("Error fetching profile:", error);
-            }
-            if (data) {
+            if (error) {
+                if (error.code === "PGRST116") {
+                    console.warn("Profile not found in DB. Auto-creating profile...");
+
+                    const username = authUser?.user_metadata?.username
+                        || authUser?.user_metadata?.full_name
+                        || authUser?.email?.split('@')[0]
+                        || "Player";
+
+                    const { data: newProfile, error: insertError } = await supabase
+                        .from("profiles")
+                        .insert([
+                            {
+                                id: userId,
+                                username: username,
+                                avatar_url: authUser?.user_metadata?.avatar_url || null,
+                            }
+                        ])
+                        .select()
+                        .single();
+
+                    if (insertError) {
+                        console.error("Failed to auto-create profile:", insertError);
+                        // Only force logout if we completely fail to create profile
+                        await supabase.auth.signOut();
+                    } else if (newProfile) {
+                        setProfile(newProfile as Profile);
+                    }
+                } else {
+                    console.error("Error fetching profile:", error);
+                }
+            } else if (data) {
                 setProfile(data as Profile);
             }
         } catch (e) {
