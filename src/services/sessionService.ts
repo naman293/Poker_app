@@ -18,6 +18,8 @@ export interface Session {
   hostId: string;
   status: "waiting" | "active" | "completed";
   createdAt: string;
+  current_hand_id?: string;
+  current_dealer_seat?: number;
 }
 
 export interface SessionPlayer {
@@ -25,7 +27,14 @@ export interface SessionPlayer {
   session_id: string;
   player_id: string;
   player_name: string;
-  status: "waiting" | "playing" | "folded" | "sitting_out";
+  seat_index?: number;
+  chips?: number;
+  hole_cards?: unknown[];
+  status: "waiting" | "active" | "playing" | "folded" | "sitting_out" | "eliminated";
+  is_dealer?: boolean;
+  is_small_blind?: boolean;
+  is_big_blind?: boolean;
+  current_bet?: number;
   joined_at: string;
 }
 
