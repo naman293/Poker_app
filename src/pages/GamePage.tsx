@@ -241,6 +241,8 @@ const GamePage = () => {
     if (!currentHand || !sessionId) return;
     const activePlayers = players.map(sessionPlayerToActivePlayer);
     await resolveHand(currentHand.id, sessionId, activePlayers, currentHand.community_cards, currentHand.pot);
+    // Clear local hand state so the Deal Hand button appears for the next round
+    setCurrentHand(null);
   };
 
   const handleStartGame = async () => {
