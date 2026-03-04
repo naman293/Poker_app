@@ -13,7 +13,7 @@ import PlayingCard from "@/components/game/PlayingCard";
 import ChipStack from "@/components/game/ChipStack";
 import { useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { getSessionById, getSessionPlayers, type Session, type SessionPlayer } from "@/services/sessionService";
+import { getSessionById, getSessionPlayers, updateSessionStatus, type Session, type SessionPlayer } from "@/services/sessionService";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 
@@ -90,7 +90,7 @@ const PokerTable = () => {
     fetchSessionData();
 
     // Subscribe to new players joining
-    const subscription = supabase
+    const playersSubscription = supabase
       .channel('session_players_changes')
       .on('postgres_changes', {
         event: 'INSERT',
@@ -102,8 +102,25 @@ const PokerTable = () => {
       })
       .subscribe();
 
+    // Subscribe to session updates (like status changing to 'active')
+    const sessionSubscription = supabase
+      .channel('session_updates')
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'sessions',
+        filter: `id=eq.${sessionId}`
+      }, (payload) => {
+        setSession(payload.new as Session);
+        if (payload.new.status === 'active') {
+          toast.success("Game is starting!");
+        }
+      })
+      .subscribe();
+
     return () => {
-      supabase.removeChannel(subscription);
+      supabase.removeChannel(playersSubscription);
+      supabase.removeChannel(sessionSubscription);
     };
   }, [sessionId, navigate]);
 
@@ -128,7 +145,16 @@ const PokerTable = () => {
 
   // Render Waiting Lobby if session hasn't started
   if (session.status === 'waiting') {
-    const isHost = true; // TODO: Check actual host ID against logged in user
+    // Simplistic auth check until accounts are fully hooked up
+    const isHost = session.hostId === "mock-user-123";
+
+    const handleStartGame = async () => {
+      try {
+        await updateSessionStatus(session.id, "active");
+      } catch (e) {
+        toast.error("Failed to start game.");
+      }
+    };
 
     return (
       <div className="flex flex-col h-screen bg-background overflow-hidden relative">
@@ -204,13 +230,13 @@ const PokerTable = () => {
             </AnimatePresence>
           </div>
 
-          {isHost && players.length >= 2 && (
+          {isHost && players.length >= 1 && (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               className="mt-16 w-full max-w-sm"
             >
-              <Button variant="glow" size="lg" className="w-full py-6 text-lg">
+              <Button variant="glow" size="lg" className="w-full py-6 text-lg" onClick={handleStartGame}>
                 <Play className="w-5 h-5 mr-2" /> Start Game
               </Button>
             </motion.div>

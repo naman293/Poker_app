@@ -118,6 +118,18 @@ export const getSessionPlayers = async (sessionId: string): Promise<SessionPlaye
   return data as SessionPlayer[];
 };
 
+export const updateSessionStatus = async (sessionId: string, status: "waiting" | "active" | "completed"): Promise<void> => {
+  const { error } = await supabase
+    .from('sessions')
+    .update({ status })
+    .eq('id', sessionId);
+
+  if (error) {
+    console.error("Error updating session status:", error);
+    throw new Error(error.message);
+  }
+};
+
 export const joinSession = async (sessionId: string, playerName: string, playerId: string = `mock-player-${Date.now()}`): Promise<SessionPlayer> => {
   const newPlayer = {
     session_id: sessionId,

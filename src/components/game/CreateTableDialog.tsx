@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { createSession } from "@/services/sessionService";
+import { createSession, joinSession } from "@/services/sessionService";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
@@ -32,14 +32,14 @@ const CreateTableDialog = ({ open, onOpenChange }: CreateTableDialogProps) => {
   });
 
   const [isCreating, setIsCreating] = useState(false);
-  const [createdSession, setCreatedSession] = useState<{ inviteCode: string; id: string } | null>(null);
+  const [createdSession, setCreatedSession] = useState<{ inviteCode: string; id: string, hostId: string } | null>(null);
   const [copied, setCopied] = useState(false);
 
   const handleCreate = async () => {
     setIsCreating(true);
     try {
       const session = await createSession(config);
-      setCreatedSession({ inviteCode: session.inviteCode, id: session.id });
+      setCreatedSession({ inviteCode: session.inviteCode, id: session.id, hostId: session.hostId });
       toast.success("Table created!");
     } catch (error) {
       toast.error("Failed to create table");
@@ -74,9 +74,18 @@ const CreateTableDialog = ({ open, onOpenChange }: CreateTableDialogProps) => {
     }
   };
 
-  const handleEnterTable = () => {
+  const handleEnterTable = async () => {
+    if (!createdSession) return;
+    try {
+      // Host automatically joins their own table
+      await joinSession(createdSession.id, "Host", createdSession.hostId);
+    } catch (e: any) {
+      if (!e.message.includes("already joined")) {
+        console.error(e);
+      }
+    }
     onOpenChange(false);
-    navigate("/game");
+    navigate(`/game?session=${createdSession.id}`);
   };
 
   return (
