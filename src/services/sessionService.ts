@@ -30,11 +30,13 @@ export interface SessionPlayer {
   seat_index?: number;
   chips?: number;
   hole_cards?: unknown[];
-  status: "waiting" | "active" | "playing" | "folded" | "sitting_out" | "eliminated";
+  status: "waiting" | "active" | "playing" | "folded" | "all_in" | "sitting_out" | "eliminated";
   is_dealer?: boolean;
   is_small_blind?: boolean;
   is_big_blind?: boolean;
   current_bet?: number;
+  total_bet?: number;
+  last_action?: string | null;
   joined_at: string;
 }
 

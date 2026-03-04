@@ -60,11 +60,13 @@ CREATE TABLE public.session_players (
     seat_index INT,                      -- assigned when game starts (0-based)
     chips INT NOT NULL DEFAULT 1000,     -- updated after each hand
     hole_cards JSONB DEFAULT '[]',       -- [ { suit, rank }, { suit, rank } ] — only visible to the player
-    status TEXT NOT NULL DEFAULT 'waiting', -- waiting | active | folded | sitting_out | eliminated
+    status TEXT NOT NULL DEFAULT 'waiting', -- waiting | active | folded | all_in | sitting_out | eliminated
     is_dealer BOOLEAN DEFAULT false,
     is_small_blind BOOLEAN DEFAULT false,
     is_big_blind BOOLEAN DEFAULT false,
     current_bet INT DEFAULT 0,           -- chips bet in current betting round
+    total_bet INT DEFAULT 0,             -- chips bet over entire hand (for side pots)
+    last_action TEXT,                   -- fold | check | call | raise | all_in | small_blind | big_blind
     joined_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now()) NOT NULL,
     UNIQUE(session_id, player_id),
     UNIQUE(session_id, seat_index)
@@ -93,6 +95,7 @@ CREATE TABLE public.hands (
     winner_player_ids JSONB DEFAULT '[]',
     winning_hand TEXT,                   -- e.g. "Full House"
     status TEXT DEFAULT 'active',        -- active | completed
+    betting_state JSONB DEFAULT '{}',    -- { maxBet, lastRaiserSeat, actedSeats[] }
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now()) NOT NULL,
     completed_at TIMESTAMP WITH TIME ZONE
 );

@@ -1,12 +1,11 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import {
-  ArrowLeft, MessageCircle, BarChart3, Timer, Hand,
-  PhoneCall, X as XIcon, ChevronsUp, Send, Users, Play, Copy, Check, Plus
+  ArrowLeft, MessageCircle, X as XIcon, ChevronsUp, Send, Users, Play, Copy, Check, Plus, Timer
 } from "lucide-react";
 import PlayerSeat, { type PlayerData } from "@/components/game/PlayerSeat";
 import PlayingCard from "@/components/game/PlayingCard";
@@ -15,7 +14,7 @@ import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { getSessionById, getSessionPlayers, updateSessionStatus, type Session, type SessionPlayer } from "@/services/sessionService";
-import { startHand, advanceStreet, resolveHand, applyPlayerAction, type ActivePlayer } from "@/services/gameService";
+import { startHand, applyPlayerAction, type ActivePlayer, type HandBettingState } from "@/services/gameService";
 import type { Card } from "@/services/pokerEngine";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -33,20 +32,27 @@ interface Hand {
   big_blind: number;
   winner_player_ids: string[];
   winning_hand: string | null;
-  status: string;
+  status: string; // 'active' | 'completed'
+  betting_state?: HandBettingState;
 }
 
-// ─── Seat Positions ───────────────────────────────────────────────────────────
+// ─── Seat Positions around the oval table ─────────────────────────────────────
 
 const SEAT_POSITIONS = [
-  { x: 50, y: 88 }, { x: 15, y: 72 }, { x: 5, y: 40 },
-  { x: 15, y: 12 }, { x: 40, y: 3 }, { x: 60, y: 3 },
-  { x: 85, y: 12 }, { x: 95, y: 40 }, { x: 85, y: 72 },
+  { x: 50, y: 90 }, // bottom center (hero)
+  { x: 18, y: 78 }, // bottom left
+  { x: 5, y: 50 }, // left
+  { x: 18, y: 22 }, // top left
+  { x: 40, y: 5 }, // top left-center
+  { x: 60, y: 5 }, // top right-center
+  { x: 82, y: 22 }, // top right
+  { x: 95, y: 50 }, // right
+  { x: 82, y: 78 }, // bottom right
 ];
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// ─── Helper: convert SessionPlayer → ActivePlayer ─────────────────────────────
 
-function sessionPlayerToActivePlayer(sp: SessionPlayer): ActivePlayer {
+function toActive(sp: SessionPlayer): ActivePlayer {
   return {
     id: sp.id,
     playerId: sp.player_id,
@@ -54,11 +60,13 @@ function sessionPlayerToActivePlayer(sp: SessionPlayer): ActivePlayer {
     seatIndex: sp.seat_index ?? 0,
     chips: sp.chips ?? 1000,
     holeCards: (sp.hole_cards as Card[]) ?? [],
-    status: sp.status,
+    status: sp.status as ActivePlayer["status"],
     currentBet: sp.current_bet ?? 0,
+    totalBet: sp.total_bet ?? 0,
     isDealer: sp.is_dealer ?? false,
     isSmallBlind: sp.is_small_blind ?? false,
     isBigBlind: sp.is_big_blind ?? false,
+    lastAction: sp.last_action ?? undefined,
   };
 }
 
@@ -68,78 +76,85 @@ const GamePage = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const sessionId = searchParams.get("session");
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
 
-  // Session & players
   const [session, setSession] = useState<Session | null>(null);
   const [players, setPlayers] = useState<SessionPlayer[]>([]);
+  const [currentHand, setCurrentHand] = useState<Hand | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isDealing, setIsDealing] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Hand state
-  const [currentHand, setCurrentHand] = useState<Hand | null>(null);
-  const [handNumber, setHandNumber] = useState(1);
-  const [isMyTurn, setIsMyTurn] = useState(false);
-  const [isDealing, setIsDealing] = useState(false);
-
-  // UI
+  // UI state
   const [raiseAmount, setRaiseAmount] = useState(0);
   const [showChat, setShowChat] = useState(false);
   const [chatMessage, setChatMessage] = useState("");
-  const [timeLeft, setTimeLeft] = useState(30);
+  const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [showWinner, setShowWinner] = useState<{ names: string[]; hand: string } | null>(null);
   const [lastActions, setLastActions] = useState<Record<string, { action: string; amount: number }>>({});
+  const [handNumber, setHandNumber] = useState(1);
 
-  // ─── Load initial data and subscribe to realtime ─────────────────────────
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // ─── Load data + realtime ──────────────────────────────────────────────────
 
   useEffect(() => {
     if (!sessionId) { navigate("/"); return; }
 
-    const fetchData = async () => {
+    const fetch = async () => {
       setIsLoading(true);
-      const [sessionData, playersData] = await Promise.all([
+      const [sess, plrs] = await Promise.all([
         getSessionById(sessionId),
         getSessionPlayers(sessionId),
       ]);
-      if (!sessionData) { toast.error("Session not found"); navigate("/"); return; }
-      setSession(sessionData);
-      setPlayers(playersData);
-      if (sessionData.current_hand_id) {
-        const { data: hand } = await supabase.from('hands').select('*').eq('id', sessionData.current_hand_id).single();
-        if (hand) setCurrentHand(hand as Hand);
+      if (!sess) { toast.error("Session not found"); navigate("/"); return; }
+
+      // Assign seats if not already done
+      const needsSeats = plrs.some(p => p.seat_index == null);
+      if (needsSeats) {
+        const updates = plrs.map((p, i) =>
+          supabase.from('session_players').update({ seat_index: i, chips: sess.config.startingChips || 1000 }).eq('id', p.id)
+        );
+        await Promise.all(updates);
+        const refreshed = await getSessionPlayers(sessionId);
+        setPlayers(refreshed);
+      } else {
+        setPlayers(plrs);
+      }
+
+      setSession(sess);
+
+      if (sess.current_hand_id) {
+        const { data: hand } = await supabase.from('hands').select('*').eq('id', sess.current_hand_id).single();
+        if (hand && hand.status === 'active') setCurrentHand(hand as Hand);
       }
       setIsLoading(false);
     };
 
-    fetchData();
+    fetch();
 
-    // Realtime subscriptions
     const sessionSub = supabase
-      .channel('session_updates_' + sessionId)
+      .channel('session_' + sessionId)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'sessions', filter: `id=eq.${sessionId}` }, payload => {
-        setSession(payload.new as Session);
+        setSession(prev => ({ ...(prev as Session), ...payload.new }));
       })
       .subscribe();
 
     const playersSub = supabase
-      .channel('players_updates_' + sessionId)
+      .channel('players_' + sessionId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'session_players', filter: `session_id=eq.${sessionId}` }, () => {
         getSessionPlayers(sessionId).then(setPlayers);
       })
       .subscribe();
 
     const handsSub = supabase
-      .channel('hands_updates_' + sessionId)
+      .channel('hands_' + sessionId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hands', filter: `session_id=eq.${sessionId}` }, payload => {
-        setCurrentHand(payload.new as Hand);
-        if ((payload.new as Hand).status === 'completed') {
-          const hand = payload.new as Hand;
-          const winnerNames = (hand.winner_player_ids as string[]).map(wid => {
-            const p = players.find(pp => pp.player_id === wid);
-            return p?.player_name ?? wid;
-          });
-          setShowWinner({ names: winnerNames, hand: hand.winning_hand ?? '' });
-          setTimeout(() => setShowWinner(null), 4000);
+        const h = payload.new as Hand;
+        setCurrentHand(h.status === 'active' ? h : null);
+        if (h.status === 'completed') {
+          // Reload players to get fresh chip counts
+          getSessionPlayers(sessionId).then(setPlayers);
         }
       })
       .subscribe();
@@ -147,8 +162,29 @@ const GamePage = () => {
     const actionsSub = supabase
       .channel('actions_' + sessionId)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'hand_actions', filter: `session_id=eq.${sessionId}` }, payload => {
-        const a = payload.new as any;
+        const a = payload.new as { player_id: string; action: string; amount: number; player_name: string; winning_hand?: string; winner_player_ids?: string[] };
         setLastActions(prev => ({ ...prev, [a.player_id]: { action: a.action, amount: a.amount } }));
+      })
+      .subscribe();
+
+    // Listen for hand completion (winners from hands table)
+    const completedSub = supabase
+      .channel('completed_hands_' + sessionId)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'hands', filter: `session_id=eq.${sessionId}` }, payload => {
+        const h = payload.new as Hand;
+        if (h.status === 'completed' && h.winner_player_ids?.length > 0) {
+          getSessionPlayers(sessionId).then(freshPlayers => {
+            const winnerNames = h.winner_player_ids.map(wid => {
+              const p = freshPlayers.find(pp => pp.player_id === wid);
+              return p?.player_name ?? 'Unknown';
+            });
+            setShowWinner({ names: winnerNames, hand: h.winning_hand ?? '' });
+            setTimeout(() => {
+              setShowWinner(null);
+              setLastActions({});
+            }, 4500);
+          });
+        }
       })
       .subscribe();
 
@@ -157,99 +193,129 @@ const GamePage = () => {
       supabase.removeChannel(playersSub);
       supabase.removeChannel(handsSub);
       supabase.removeChannel(actionsSub);
+      supabase.removeChannel(completedSub);
     };
   }, [sessionId, navigate]);
 
-  // Timer for turns
+  // ─── Derived: current user's player ────────────────────────────────────────
+
+  const MY_ID = user?.id ?? "";
+  const myPlayer = players.find(p => p.player_id === MY_ID);
+  const myActive = myPlayer ? toActive(myPlayer) : null;
+
+  const isHost = session?.hostId === MY_ID;
+
+  const bettingState: HandBettingState = currentHand?.betting_state ?? {
+    street: currentHand?.street ?? 'preflop',
+    maxBet: currentHand?.big_blind ?? 20,
+    lastRaiserSeat: -1,
+    actedSeats: [],
+  };
+
+  const maxBet = bettingState.maxBet ?? 0;
+  const callAmount = Math.max(0, maxBet - (myActive?.currentBet ?? 0));
+  const isMyTurn = currentHand?.status === 'active'
+    && currentHand?.current_player_seat === myActive?.seatIndex;
+
+  // ─── Action validation ─────────────────────────────────────────────────────
+
+  const canCheck = isMyTurn && callAmount === 0;
+  const canCall = isMyTurn && callAmount > 0;
+
+  // Raise must be >= previous raise size OR 1 BB (min raise is 2x BB or bigBlind above current bet)
+  const minRaise = (currentHand?.big_blind ?? 20);
+  const minRaiseTotal = maxBet + minRaise; // min total bet this street to raise
+  const myChips = myActive?.chips ?? 0;
+  const canRaise = isMyTurn && myChips > callAmount;
+  const canAllIn = isMyTurn && myChips > 0;
+
+  // ─── Turn timer ────────────────────────────────────────────────────────────
+
   useEffect(() => {
-    if (currentHand?.status !== 'active' || !isMyTurn) return;
-    setTimeLeft(30);
-    const t = setInterval(() => setTimeLeft(v => {
-      if (v <= 1) { clearInterval(t); handleAction('fold'); return 0; }
-      return v - 1;
-    }), 1000);
-    return () => clearInterval(t);
-  }, [currentHand?.current_player_seat, isMyTurn]);
+    if (timerRef.current) clearInterval(timerRef.current);
+    if (!isMyTurn || !currentHand) { setTimeLeft(null); return; }
 
-  // Raise amount default = big blind
+    const turnTimer = session?.config?.turnTimer ?? 30;
+    setTimeLeft(turnTimer);
+    timerRef.current = setInterval(() => {
+      setTimeLeft(prev => {
+        if (prev === null || prev <= 1) {
+          clearInterval(timerRef.current!);
+          // Auto-fold on time out
+          handleAction('fold');
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, [isMyTurn, currentHand?.current_player_seat]);
+
+  // Default raise = minRaiseTotal
   useEffect(() => {
-    if (currentHand) setRaiseAmount(currentHand.big_blind * 2);
-  }, [currentHand?.id]);
+    if (currentHand) {
+      const defaultRaise = Math.min(minRaiseTotal, (myActive?.chips ?? 0) + (myActive?.currentBet ?? 0));
+      setRaiseAmount(defaultRaise);
+    }
+  }, [currentHand?.id, currentHand?.current_player_seat]);
 
-  // ─── Game Actions ────────────────────────────────────────────────────────
+  // ─── Actions ──────────────────────────────────────────────────────────────
 
-  // ─── Game Actions ────────────────────────────────────────────────────────
+  const handleAction = useCallback(async (action: 'fold' | 'check' | 'call' | 'raise' | 'all_in') => {
+    if (!currentHand || !myActive || !sessionId) return;
+    if (!isMyTurn) return;
 
-  const MY_PLAYER_ID = user?.id || "";
-  const myPlayer = players.find(p => p.player_id === MY_PLAYER_ID);
-  const myPlayerActive = myPlayer ? sessionPlayerToActivePlayer(myPlayer) : null;
+    // Prevent double fire
+    if (timerRef.current) clearInterval(timerRef.current);
+    setTimeLeft(null);
 
-  useEffect(() => {
-    const currentSeat = currentHand?.current_player_seat;
-    setIsMyTurn(currentSeat === myPlayerActive?.seatIndex && currentHand?.status === 'active');
-  }, [currentHand?.current_player_seat, myPlayerActive?.seatIndex]);
+    const allActivePlayers = players.map(toActive);
 
-  const isHost = session?.hostId === MY_PLAYER_ID;
-
-  const getNextActiveSeat = useCallback((excludeSeat: number) => {
-    const activePlayers = players.filter(p => p.status === 'active').sort((a, b) => (a.seat_index ?? 0) - (b.seat_index ?? 0));
-    const cur = activePlayers.findIndex(p => p.seat_index === excludeSeat);
-    return activePlayers[(cur + 1) % activePlayers.length]?.seat_index ?? 0;
-  }, [players]);
+    try {
+      await applyPlayerAction(
+        sessionId,
+        currentHand.id,
+        myActive,
+        action,
+        action === 'raise' ? raiseAmount - (myActive.currentBet) : 0,  // delta amount to add
+        allActivePlayers,
+        bettingState,
+        currentHand.big_blind,
+      );
+    } catch (e: unknown) {
+      toast.error("Action failed: " + (e as Error).message);
+    }
+  }, [currentHand, myActive, sessionId, players, raiseAmount, bettingState, isMyTurn]);
 
   const handleStartHand = async () => {
     if (!session || !sessionId) return;
     setIsDealing(true);
     try {
-      const activePlayers = players.filter(p => p.status !== 'eliminated').map(sessionPlayerToActivePlayer);
-      // Assign seats if not yet assigned
-      const seatedPlayers = activePlayers.map((p, i) => ({ ...p, seatIndex: p.seatIndex || i }));
-      const { nextDealerSeat } = await startHand(
-        sessionId,
-        seatedPlayers,
-        session.current_dealer_seat ?? 0,
-        session.config.smallBlind,
-        session.config.bigBlind,
-        handNumber
-      );
+      const activePlayers = players
+        .filter(p => p.status !== 'eliminated' && (p.chips ?? 0) > 0)
+        .map(toActive);
+      const dealerSeat = session.current_dealer_seat ?? -1;
+      await startHand(sessionId, activePlayers, dealerSeat, session.config.smallBlind, session.config.bigBlind, handNumber);
       setHandNumber(n => n + 1);
-    } catch (e: any) {
-      toast.error("Failed to deal: " + e.message);
+    } catch (e: unknown) {
+      toast.error("Failed to deal: " + (e as Error).message);
     } finally {
       setIsDealing(false);
     }
   };
 
-  const handleAction = async (action: 'fold' | 'check' | 'call' | 'raise' | 'all_in') => {
-    if (!currentHand || !myPlayerActive || !sessionId) return;
-    const callAmount = currentHand.big_blind; // simplified
-    const nextSeat = getNextActiveSeat(myPlayerActive.seatIndex);
-
-    await applyPlayerAction(
-      sessionId, currentHand.id,
-      myPlayerActive, action,
-      raiseAmount, nextSeat,
-      callAmount, currentHand.street
-    );
-  };
-
-  const handleAdvanceStreet = async () => {
-    if (!currentHand || !sessionId) return;
-    const activePlayers = players.filter(p => p.status === 'active').map(sessionPlayerToActivePlayer);
-    const firstSeat = activePlayers[0]?.seatIndex ?? 0;
-    await advanceStreet(currentHand.id, currentHand.street as any, currentHand.deck, firstSeat);
-  };
-
-  const handleResolveHand = async () => {
-    if (!currentHand || !sessionId) return;
-    const activePlayers = players.map(sessionPlayerToActivePlayer);
-    await resolveHand(currentHand.id, sessionId, activePlayers, currentHand.community_cards, currentHand.pot);
-    // Clear local hand state so the Deal Hand button appears for the next round
-    setCurrentHand(null);
-  };
-
   const handleStartGame = async () => {
     if (!sessionId) return;
+    // Assign seats to all players first
+    const seated = await getSessionPlayers(sessionId);
+    const updates = seated.map((p, i) =>
+      supabase.from('session_players').update({
+        seat_index: i,
+        chips: session?.config.startingChips ?? 1000,
+      }).eq('id', p.id)
+    );
+    await Promise.all(updates);
     await updateSessionStatus(sessionId, 'active');
   };
 
@@ -261,7 +327,7 @@ const GamePage = () => {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // ─── Render: Loading ──────────────────────────────────────────────────────
+  // ─── Loading ──────────────────────────────────────────────────────────────
 
   if (isLoading) {
     return (
@@ -274,13 +340,12 @@ const GamePage = () => {
 
   if (!session) return null;
 
-  // ─── Render: Waiting Lobby ────────────────────────────────────────────────
+  // ─── Waiting Lobby ────────────────────────────────────────────────────────
 
   if (session.status === 'waiting') {
     return (
       <div className="flex flex-col h-screen bg-background overflow-hidden relative">
         <div className="absolute inset-0 bg-secondary/20 pointer-events-none" />
-
         <header className="flex items-center justify-between px-6 py-4 border-b border-border/50 relative z-10 bg-background/50 backdrop-blur-md">
           <div className="flex items-center gap-4">
             <Button variant="ghost" size="icon" onClick={() => navigate("/")} className="rounded-full bg-muted/50">
@@ -289,7 +354,7 @@ const GamePage = () => {
             <div>
               <h2 className="text-xl font-heading font-bold glow-text">{session.config.tableName || "Poker Table"}</h2>
               <p className="text-sm text-muted-foreground flex items-center gap-2">
-                <Users className="w-3.5 h-3.5" /> {players.length} / {session.config.playerLimit} Players Waiting
+                <Users className="w-3.5 h-3.5" /> {players.length} / {session.config.playerLimit} Players
               </p>
             </div>
           </div>
@@ -311,7 +376,7 @@ const GamePage = () => {
           </motion.div>
           <h1 className="text-2xl font-bold font-heading mb-2">Waiting for Players...</h1>
           <p className="text-muted-foreground text-center max-w-md mb-12">
-            Share the invite link or code with your friends. The host can start the game once everyone has joined.
+            Share the invite code with your friends. The host can start when everyone joins.
           </p>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 w-full">
@@ -320,14 +385,14 @@ const GamePage = () => {
                 <motion.div
                   key={player.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: idx * 0.1 }}
-                  className="glass-card flex flex-col items-center p-4 border-primary/20"
+                  className={`glass-card flex flex-col items-center p-4 border-primary/20 ${player.player_id === MY_ID ? 'border-primary/60 ring-1 ring-primary/40' : ''}`}
                 >
                   <div className="w-12 h-12 rounded-full bg-accent/20 flex items-center justify-center mb-3 text-xl font-bold font-heading text-accent">
                     {player.player_name.charAt(0).toUpperCase()}
                   </div>
                   <span className="font-semibold text-sm truncate w-full text-center">{player.player_name}</span>
                   <span className="text-[10px] text-muted-foreground mt-1 uppercase tracking-wider">
-                    {player.player_id === session.hostId ? '♛ Host' : '● Ready'}
+                    {player.player_id === session.hostId ? '♛ Host' : player.player_id === MY_ID ? '● You' : '● Ready'}
                   </span>
                 </motion.div>
               ))}
@@ -342,47 +407,64 @@ const GamePage = () => {
             </AnimatePresence>
           </div>
 
-          {isHost && players.length >= 1 && (
+          {isHost && players.length >= 2 && (
             <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mt-16 w-full max-w-sm">
               <Button variant="glow" size="lg" className="w-full py-6 text-lg" onClick={handleStartGame}>
-                <Play className="w-5 h-5 mr-2" /> Start Game
+                <Play className="w-5 h-5 mr-2" /> Start Game ({players.length} players)
               </Button>
             </motion.div>
+          )}
+          {isHost && players.length < 2 && (
+            <p className="mt-12 text-sm text-muted-foreground italic">Need at least 2 players to start.</p>
+          )}
+          {!isHost && (
+            <p className="mt-12 text-sm text-muted-foreground italic">Waiting for host to start the game...</p>
           )}
         </div>
       </div>
     );
   }
 
-  // ─── Render: Active Game ──────────────────────────────────────────────────
+  // ─── Active Game ──────────────────────────────────────────────────────────
 
   const communityCards = currentHand?.community_cards ?? [];
   const pot = currentHand?.pot ?? 0;
-  const myCards = myPlayerActive?.holeCards ?? [];
+  const myCards = (myActive?.holeCards ?? []) as Card[];
+
+  // Figure out who is currently acting (by seat position -> name)
+  const activePlayerName = players.find(p => p.seat_index === currentHand?.current_player_seat)?.player_name ?? '';
 
   const seatPlayers: PlayerData[] = players
     .filter(p => p.seat_index != null)
     .sort((a, b) => (a.seat_index ?? 0) - (b.seat_index ?? 0))
     .map((sp) => ({
       id: sp.seat_index ?? 0,
-      name: sp.player_name,
+      name: sp.player_name + (sp.player_id === MY_ID ? ' (You)' : ''),
       chips: sp.chips ?? 0,
-      cards: sp.player_id === MY_PLAYER_ID
+      isMe: sp.player_id === MY_ID,
+      cards: sp.player_id === MY_ID
         ? myCards.map(c => ({ suit: c.suit, rank: c.rank }))
-        : [{ suit: 'clubs', rank: '?' }, { suit: 'clubs', rank: '?' }],
-      isActive: currentHand?.current_player_seat === sp.seat_index,
+        : sp.status === 'folded'
+          ? []
+          : [{ suit: 'clubs' as const, rank: '?' as const }, { suit: 'clubs' as const, rank: '?' as const }],
+      isActive: currentHand?.current_player_seat === sp.seat_index && currentHand?.status === 'active',
       isFolded: sp.status === 'folded',
       isDealer: sp.is_dealer ?? false,
+      isAllIn: sp.status === 'all_in',
       bet: sp.current_bet ?? 0,
+      lastAction: lastActions[sp.player_id]?.action,
     }));
 
-  const minRaise = (currentHand?.big_blind ?? 20) * 2;
-  const myChips = myPlayerActive?.chips ?? 0;
+  const activePlayers = players.filter(p => p.status !== 'eliminated');
+
+  const streetLabel: Record<string, string> = {
+    preflop: 'Pre-Flop', flop: 'Flop', turn: 'Turn', river: 'River', showdown: 'Showdown'
+  };
 
   return (
     <div className="flex flex-col h-screen bg-background overflow-hidden">
       {/* Header */}
-      <header className="flex items-center justify-between px-4 py-2 border-b border-border/50">
+      <header className="flex items-center justify-between px-4 py-2 border-b border-border/50 bg-background/80 backdrop-blur-md z-10 shrink-0">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="icon" onClick={() => navigate("/")}>
             <ArrowLeft className="w-5 h-5" />
@@ -390,57 +472,70 @@ const GamePage = () => {
           <div>
             <h2 className="text-sm font-heading font-semibold">{session.config.tableName || "Poker Table"}</h2>
             <p className="text-[10px] text-muted-foreground">
-              Hand {handNumber - 1} · {currentHand?.street ?? 'Waiting'} · Blinds {session.config.smallBlind}/{session.config.bigBlind}
+              Hand {handNumber} · {streetLabel[currentHand?.street ?? ''] ?? 'Waiting'} · Blinds {session.config.smallBlind}/{session.config.bigBlind}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 bg-muted/30 px-3 py-1 rounded-full border border-border/30">
+            <span className="text-[10px] text-muted-foreground uppercase tracking-wider">Code</span>
+            <span className="font-mono font-bold text-xs tracking-widest">{session.inviteCode}</span>
+            <Button variant="ghost" size="icon" className="h-5 w-5" onClick={handleCopyCode}>
+              {copied ? <Check className="w-2.5 h-2.5 text-green-500" /> : <Copy className="w-2.5 h-2.5" />}
+            </Button>
+          </div>
           <Button variant="ghost" size="icon" onClick={() => setShowChat(!showChat)}>
             <MessageCircle className="w-4 h-4" />
           </Button>
-          <Button variant="ghost" size="icon"><BarChart3 className="w-4 h-4" /></Button>
         </div>
       </header>
 
-      {/* Game Area */}
-      <div className="flex-1 relative flex items-center justify-center p-4">
+      {/* Game Table */}
+      <div className="flex-1 relative flex items-center justify-center p-2 md:p-4 overflow-hidden">
+
         {/* Winner Banner */}
         <AnimatePresence>
           {showWinner && (
             <motion.div
               initial={{ opacity: 0, scale: 0.8, y: -20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.8 }}
-              className="absolute top-4 left-1/2 -translate-x-1/2 z-50 glass-card px-6 py-3 border-primary/50 text-center shadow-[0_0_40px_rgba(255,255,255,0.1)]"
+              className="absolute top-4 left-1/2 -translate-x-1/2 z-50 glass-card px-8 py-4 border-primary/50 text-center shadow-[0_0_40px_rgba(255,255,255,0.15)]"
             >
-              <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">Winner!</p>
-              <p className="text-xl font-heading font-bold glow-text">{showWinner.names.join(' & ')}</p>
-              <p className="text-sm text-accent mt-1">{showWinner.hand}</p>
+              <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">🏆 Winner!</p>
+              <p className="text-2xl font-heading font-bold glow-text">{showWinner.names.join(' & ')}</p>
+              <p className="text-sm text-accent mt-1">{showWinner.hand} · {pot} chips</p>
             </motion.div>
           )}
         </AnimatePresence>
 
-        <div className="relative w-full max-w-4xl aspect-[16/10]">
+        <div className="relative w-full max-w-4xl" style={{ aspectRatio: '16/10' }}>
           {/* Oval felt */}
           <div className="absolute inset-[8%] rounded-[50%] border-[6px] border-border/30"
             style={{ background: "radial-gradient(ellipse at center, hsl(160 30% 18%), hsl(160 25% 12%), hsl(var(--background)))", boxShadow: "inset 0 0 60px hsl(var(--background) / 0.5), 0 0 40px hsl(var(--background) / 0.3)" }} />
           <div className="absolute inset-[5%] rounded-[50%] border-[12px]"
             style={{ borderColor: "hsl(var(--card))", boxShadow: "inset 0 2px 8px hsl(var(--background) / 0.5), 0 4px 16px hsl(var(--background) / 0.4)" }} />
 
-          {/* Pot */}
-          <motion.div className="absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-1/2 text-center"
-            initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.5 }}>
-            <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Pot</p>
+          {/* Center info: Pot + Street */}
+          <div className="absolute left-1/2 top-[36%] -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none">
+            <p className="text-[9px] text-muted-foreground uppercase tracking-widest mb-0.5">
+              {streetLabel[currentHand?.street ?? ''] ?? ''}
+            </p>
+            <p className="text-[9px] text-muted-foreground/60 uppercase tracking-wider mb-1">Pot</p>
             <ChipStack amount={pot} />
-          </motion.div>
+          </div>
 
           {/* Community Cards */}
-          <div className="absolute left-1/2 top-[52%] -translate-x-1/2 -translate-y-1/2 flex gap-1.5">
+          <div className="absolute left-1/2 top-[54%] -translate-x-1/2 -translate-y-1/2 flex gap-1.5">
             {Array.from({ length: 5 }).map((_, i) => (
-              <motion.div key={i} initial={{ opacity: 0, rotateY: 180 }} animate={{ opacity: 1, rotateY: communityCards[i] ? 0 : 180 }}
-                transition={{ delay: 0.8 + i * 0.2 }}>
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.1 * i }}
+              >
                 {communityCards[i] ? (
-                  <PlayingCard suit={communityCards[i].suit} rank={communityCards[i].rank} delay={0.8 + i * 0.2} />
+                  <PlayingCard suit={communityCards[i].suit} rank={communityCards[i].rank} delay={0.1 * i} />
                 ) : (
-                  <div className="w-14 h-20 rounded-lg border border-border/20 bg-muted/20" />
+                  <div className="w-12 h-16 md:w-14 md:h-20 rounded-lg border border-border/20 bg-muted/10" />
                 )}
               </motion.div>
             ))}
@@ -448,23 +543,20 @@ const GamePage = () => {
 
           {/* Player Seats */}
           {seatPlayers.map((player, i) => (
-            <PlayerSeat key={player.id} player={player} position={SEAT_POSITIONS[i % SEAT_POSITIONS.length]} index={i} />
+            <PlayerSeat
+              key={player.id}
+              player={player}
+              position={SEAT_POSITIONS[i % SEAT_POSITIONS.length]}
+              index={i}
+            />
           ))}
 
-          {/* Deal / Advance buttons for host */}
+          {/* Host Deal Controls */}
           {isHost && (
-            <div className="absolute left-1/2 bottom-[16%] -translate-x-1/2 flex gap-2 z-20">
-              {!currentHand || currentHand.status === 'completed' ? (
+            <div className="absolute left-1/2 bottom-[11%] -translate-x-1/2 flex gap-2 z-20">
+              {(!currentHand || currentHand.status === 'completed') && (
                 <Button variant="glow" size="sm" onClick={handleStartHand} disabled={isDealing}>
-                  {isDealing ? "Dealing..." : "Deal Hand"}
-                </Button>
-              ) : currentHand.street !== 'showdown' ? (
-                <Button variant="outline" size="sm" onClick={handleAdvanceStreet}>
-                  Next Street →
-                </Button>
-              ) : (
-                <Button variant="glow" size="sm" onClick={handleResolveHand}>
-                  Resolve & Award Pot
+                  {isDealing ? "Dealing..." : "🃏 Deal Hand"}
                 </Button>
               )}
             </div>
@@ -473,7 +565,7 @@ const GamePage = () => {
           {/* Chat Panel */}
           <AnimatePresence>
             {showChat && (
-              <motion.div className="absolute right-4 top-16 bottom-24 w-72 glass-card flex flex-col overflow-hidden z-20"
+              <motion.div className="absolute right-2 top-12 bottom-4 w-64 glass-card flex flex-col overflow-hidden z-20"
                 initial={{ opacity: 0, x: 50 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 50 }}>
                 <div className="flex items-center justify-between p-3 border-b border-border/50">
                   <span className="text-sm font-heading font-semibold">Chat</span>
@@ -496,53 +588,97 @@ const GamePage = () => {
       </div>
 
       {/* Action Bar */}
-      <motion.div className="border-t border-border/50 px-4 py-3 glass-card rounded-none"
-        initial={{ y: 50, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.6 }}>
-        <div className="max-w-2xl mx-auto flex items-center gap-3">
-          {/* Timer */}
-          <div className="flex flex-col items-center gap-1 mr-2">
-            <div className="relative w-10 h-10">
-              <svg className="w-10 h-10 -rotate-90" viewBox="0 0 36 36">
-                <circle cx="18" cy="18" r="16" fill="none" strokeWidth="2" stroke="hsl(var(--muted))" />
-                <circle cx="18" cy="18" r="16" fill="none" strokeWidth="2.5"
-                  stroke={timeLeft <= 10 ? "hsl(var(--destructive))" : "hsl(var(--primary))"}
-                  strokeDasharray={`${(timeLeft / 30) * 100} 100`} strokeLinecap="round"
-                  className="transition-all duration-1000" />
-              </svg>
-              <span className="absolute inset-0 flex items-center justify-center text-xs font-heading font-bold">{timeLeft}</span>
-            </div>
-            <span className="text-[9px] text-muted-foreground flex items-center gap-0.5">
-              <Timer className="w-2.5 h-2.5" /> Turn
-            </span>
-          </div>
-
-          {/* Action Buttons */}
+      <motion.div
+        className="border-t border-border/50 px-4 py-3 bg-background/80 backdrop-blur-md shrink-0"
+        initial={{ y: 50, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.4 }}
+      >
+        <div className="max-w-2xl mx-auto">
           {isMyTurn ? (
-            <>
-              <Button variant="outline" className="flex-1 border-destructive/30 text-destructive hover:bg-destructive/10"
-                onClick={() => handleAction('fold')}>
-                <Hand className="w-4 h-4" /> Fold
-              </Button>
-              <Button variant="outline" className="flex-1" onClick={() => handleAction('check')}>
-                <PhoneCall className="w-4 h-4" /> Check
-              </Button>
-              <Button variant="outline" className="flex-1" onClick={() => handleAction('call')}>
-                Call {currentHand?.big_blind}
-              </Button>
-              <div className="flex-[2] flex items-center gap-2">
-                <Slider value={[raiseAmount]} onValueChange={([v]) => setRaiseAmount(v)}
-                  min={minRaise} max={myChips} step={currentHand?.big_blind ?? 20} className="flex-1" />
-                <Button variant="glow" className="min-w-[100px]" onClick={() => handleAction('raise')}>
-                  <ChevronsUp className="w-4 h-4" /> Raise {raiseAmount}
-                </Button>
+            <div className="flex items-center gap-2">
+              {/* Timer ring */}
+              <div className="flex flex-col items-center gap-0.5 shrink-0">
+                <div className="relative w-10 h-10">
+                  <svg className="w-10 h-10 -rotate-90" viewBox="0 0 36 36">
+                    <circle cx="18" cy="18" r="15" fill="none" strokeWidth="2" stroke="hsl(var(--muted))" />
+                    <circle cx="18" cy="18" r="15" fill="none" strokeWidth="2.5"
+                      stroke={(timeLeft ?? 0) <= 10 ? "hsl(var(--destructive))" : "hsl(var(--primary))"}
+                      strokeDasharray={`${((timeLeft ?? 0) / (session.config.turnTimer ?? 30)) * 94} 94`}
+                      strokeLinecap="round"
+                      className="transition-all duration-1000"
+                    />
+                  </svg>
+                  <span className="absolute inset-0 flex items-center justify-center text-xs font-heading font-bold">{timeLeft ?? '-'}</span>
+                </div>
+                <span className="text-[8px] text-muted-foreground flex items-center gap-0.5">
+                  <Timer className="w-2 h-2" /> Turn
+                </span>
               </div>
-            </>
+
+              {/* Action buttons */}
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1 border-destructive/40 text-destructive hover:bg-destructive/10"
+                onClick={() => handleAction('fold')}
+              >
+                Fold
+              </Button>
+
+              {canCheck && (
+                <Button variant="outline" size="sm" className="flex-1" onClick={() => handleAction('check')}>
+                  Check
+                </Button>
+              )}
+
+              {canCall && (
+                <Button variant="outline" size="sm" className="flex-1" onClick={() => handleAction('call')}>
+                  Call {callAmount}
+                </Button>
+              )}
+
+              {canRaise && (
+                <div className="flex-[2.5] flex items-center gap-2">
+                  <div className="flex-1">
+                    <Slider
+                      value={[raiseAmount]}
+                      onValueChange={([v]) => setRaiseAmount(v)}
+                      min={minRaiseTotal}
+                      max={(myActive?.chips ?? 0) + (myActive?.currentBet ?? 0)}
+                      step={currentHand?.big_blind ?? 20}
+                    />
+                    <div className="flex justify-between mt-0.5">
+                      <span className="text-[8px] text-muted-foreground">Min {minRaiseTotal}</span>
+                      <span className="text-[8px] text-muted-foreground">All-in {(myActive?.chips ?? 0) + (myActive?.currentBet ?? 0)}</span>
+                    </div>
+                  </div>
+                  <Button variant="glow" size="sm" className="min-w-[90px] shrink-0" onClick={() => handleAction('raise')}>
+                    <ChevronsUp className="w-3.5 h-3.5 mr-1" /> {raiseAmount}
+                  </Button>
+                </div>
+              )}
+
+              {canAllIn && !canRaise && (
+                <Button variant="glow" size="sm" className="flex-1" onClick={() => handleAction('all_in')}>
+                  All-In {myChips}
+                </Button>
+              )}
+            </div>
           ) : (
-            <div className="flex-1 text-center text-sm text-muted-foreground">
-              {currentHand?.status === 'active'
-                ? `Waiting for ${seatPlayers.find(p => p.id === currentHand?.current_player_seat)?.name ?? 'player'}...`
-                : isHost ? 'Click "Deal Hand" to start the next hand.' : 'Waiting for host to deal...'
-              }
+            <div className="flex items-center justify-between">
+              <div className="text-sm text-muted-foreground">
+                {currentHand?.status === 'active' && activePlayerName
+                  ? <span>⏳ Waiting for <strong>{activePlayerName}</strong> to act...</span>
+                  : !currentHand && isHost
+                    ? <span className="text-xs">Click <strong>Deal Hand</strong> above to start the next hand.</span>
+                    : !currentHand
+                      ? <span className="text-xs">Waiting for host to deal...</span>
+                      : null
+                }
+              </div>
+              {/* Show mini chip stack */}
+              <div className="text-xs text-muted-foreground">
+                Your chips: <span className="font-bold text-primary">{myActive?.chips ?? 0}</span>
+              </div>
             </div>
           )}
         </div>
