@@ -1,7 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Play } from "lucide-react";
 import { motion } from "framer-motion";
-import pokerTableBg from "@/assets/poker-table-bg.jpg";
 
 const WelcomeBanner = () => {
   return (
@@ -13,7 +12,7 @@ const WelcomeBanner = () => {
     >
       <div
         className="absolute inset-0 bg-cover bg-center"
-        style={{ backgroundImage: `url(${pokerTableBg})` }}
+        style={{ backgroundImage: `url(/placeholder.svg)` }}
       />
       <div className="absolute inset-0 bg-gradient-to-r from-background/90 via-background/60 to-transparent" />
       <div className="relative z-10 flex flex-col justify-center h-full px-8">

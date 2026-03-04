@@ -1,5 +1,9 @@
 import { Home, Gamepad2, BarChart3, User, Settings, Trophy } from "lucide-react";
 import { motion } from "framer-motion";
+import GameActions from "./GameActions";
+import RecentSessions from "./RecentSessions";
+import { useParams } from "react-router-dom";
+import { Separator } from "@/components/ui/separator"; // Assuming Separator is from shadcn/ui
 
 interface SidebarProps {
   activeTab: string;
@@ -16,8 +20,10 @@ const navItems = [
 ];
 
 const Sidebar = ({ activeTab, onTabChange }: SidebarProps) => {
+  const { code } = useParams();
+
   return (
-    <aside className="flex flex-col items-center py-6 px-3 w-[72px] bg-sidebar border-r border-sidebar-border min-h-screen">
+    <aside className="w-full md:w-80 h-full flex flex-col gap-6 p-4 border-r border-border/50 bg-background/50 backdrop-blur-xl relative z-10">
       {/* Logo */}
       <motion.div
         className="mb-8 w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center"
@@ -42,6 +48,10 @@ const Sidebar = ({ activeTab, onTabChange }: SidebarProps) => {
           </motion.button>
         ))}
       </nav>
+
+      <Separator className="bg-border/50" />
+      <GameActions defaultJoinCode={code} />
+      <Separator className="bg-border/50" />
     </aside>
   );
 };

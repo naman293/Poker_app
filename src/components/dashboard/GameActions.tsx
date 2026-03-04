@@ -1,13 +1,19 @@
-import { useState } from "react";
 import { motion } from "framer-motion";
 import { Plus, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import CreateTableDialog from "@/components/game/CreateTableDialog";
-import pokerChips from "@/assets/poker-chips.png";
-import playingCards from "@/assets/playing-cards.png";
+import JoinTableDialog from "@/components/game/JoinTableDialog";
+import { useEffect, useState } from "react";
 
-const GameActions = () => {
+const GameActions = ({ defaultJoinCode }: { defaultJoinCode?: string }) => {
   const [createOpen, setCreateOpen] = useState(false);
+  const [joinOpen, setJoinOpen] = useState(false);
+
+  useEffect(() => {
+    if (defaultJoinCode) {
+      setJoinOpen(true);
+    }
+  }, [defaultJoinCode]);
 
   return (
     <div>
@@ -24,7 +30,7 @@ const GameActions = () => {
           onClick={() => setCreateOpen(true)}
         >
           <div className="absolute -right-4 -bottom-4 opacity-20 group-hover:opacity-30 transition-opacity">
-            <img src={pokerChips} alt="" className="w-28 h-28" />
+            <img src="/placeholder.svg" alt="" className="w-28 h-28" />
           </div>
           <div className="relative z-10">
             <div className="w-10 h-10 rounded-xl bg-primary/15 flex items-center justify-center mb-3">
@@ -44,9 +50,10 @@ const GameActions = () => {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.4 }}
+          onClick={() => setJoinOpen(true)}
         >
           <div className="absolute -right-4 -bottom-4 opacity-20 group-hover:opacity-30 transition-opacity">
-            <img src={playingCards} alt="" className="w-28 h-28" />
+            <img src="/placeholder.svg" alt="" className="w-28 h-28" />
           </div>
           <div className="relative z-10">
             <div className="w-10 h-10 rounded-xl bg-accent/15 flex items-center justify-center mb-3">
@@ -60,6 +67,7 @@ const GameActions = () => {
       </div>
 
       <CreateTableDialog open={createOpen} onOpenChange={setCreateOpen} />
+      <JoinTableDialog open={joinOpen} onOpenChange={setJoinOpen} defaultCode={defaultJoinCode} />
     </div>
   );
 };

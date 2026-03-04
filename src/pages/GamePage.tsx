@@ -6,11 +6,16 @@ import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import {
   ArrowLeft, MessageCircle, BarChart3, Timer, Hand,
-  TrendingUp, PhoneCall, X as XIcon, ChevronsUp, Send,
+  TrendingUp, PhoneCall, X as XIcon, ChevronsUp, Send, Users, Play, Copy, Check, Plus
 } from "lucide-react";
 import PlayerSeat, { type PlayerData } from "@/components/game/PlayerSeat";
 import PlayingCard from "@/components/game/PlayingCard";
 import ChipStack from "@/components/game/ChipStack";
+import { useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
+import { getSessionById, getSessionPlayers, type Session, type SessionPlayer } from "@/services/sessionService";
+import { supabase } from "@/lib/supabase";
+import { toast } from "sonner";
 
 // Seat positions around the oval table (percentages)
 const SEAT_POSITIONS = [
@@ -44,6 +49,14 @@ const COMMUNITY_CARDS = [
 
 const PokerTable = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const sessionId = searchParams.get("session");
+
+  const [session, setSession] = useState<Session | null>(null);
+  const [players, setPlayers] = useState<SessionPlayer[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [copied, setCopied] = useState(false);
+
   const [raiseAmount, setRaiseAmount] = useState(80);
   const [showChat, setShowChat] = useState(false);
   const [chatMessage, setChatMessage] = useState("");
@@ -54,6 +67,160 @@ const PokerTable = () => {
   const minRaise = 80;
   const maxRaise = 2450;
 
+  useEffect(() => {
+    if (!sessionId) {
+      navigate("/");
+      return;
+    }
+
+    const fetchSessionData = async () => {
+      setIsLoading(true);
+      const sessionData = await getSessionById(sessionId);
+      if (sessionData) {
+        setSession(sessionData);
+        const playersData = await getSessionPlayers(sessionId);
+        setPlayers(playersData);
+      } else {
+        toast.error("Session not found");
+        navigate("/");
+      }
+      setIsLoading(false);
+    };
+
+    fetchSessionData();
+
+    // Subscribe to new players joining
+    const subscription = supabase
+      .channel('session_players_changes')
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'session_players',
+        filter: `session_id=eq.${sessionId}`
+      }, (payload) => {
+        setPlayers((current) => [...current, payload.new as SessionPlayer]);
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(subscription);
+    };
+  }, [sessionId, navigate]);
+
+  const handleCopyCode = () => {
+    if (!session) return;
+    navigator.clipboard.writeText(session.inviteCode);
+    setCopied(true);
+    toast.success("Code copied to clipboard!");
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col h-screen bg-background items-center justify-center">
+        <div className="w-8 h-8 rounded-full border-t-2 border-primary animate-spin" />
+        <p className="mt-4 text-muted-foreground text-sm">Loading session...</p>
+      </div>
+    );
+  }
+
+  if (!session) return null;
+
+  // Render Waiting Lobby if session hasn't started
+  if (session.status === 'waiting') {
+    const isHost = true; // TODO: Check actual host ID against logged in user
+
+    return (
+      <div className="flex flex-col h-screen bg-background overflow-hidden relative">
+        <div className="absolute inset-0 bg-secondary/20 pointer-events-none" />
+
+        <header className="flex items-center justify-between px-6 py-4 border-b border-border/50 relative z-10 bg-background/50 backdrop-blur-md">
+          <div className="flex items-center gap-4">
+            <Button variant="ghost" size="icon" onClick={() => navigate("/")} className="rounded-full bg-muted/50">
+              <ArrowLeft className="w-5 h-5" />
+            </Button>
+            <div>
+              <h2 className="text-xl font-heading font-bold glow-text">{session.config.tableName}</h2>
+              <p className="text-sm text-muted-foreground flex items-center gap-2">
+                <Users className="w-3.5 h-3.5" />
+                {players.length} / {session.config.playerLimit} Players Waiting
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 bg-muted/30 px-3 py-1.5 rounded-full border border-border/50">
+            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Code:</span>
+            <span className="font-mono font-bold tracking-widest">{session.inviteCode}</span>
+            <Button variant="ghost" size="icon" className="h-6 w-6 ml-2" onClick={handleCopyCode}>
+              {copied ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
+            </Button>
+          </div>
+        </header>
+
+        <div className="flex-1 overflow-y-auto p-6 md:p-12 relative z-10 max-w-5xl mx-auto w-full flex flex-col items-center">
+
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="w-24 h-24 rounded-full bg-primary/10 flex items-center justify-center mb-8 border border-primary/20 shadow-[0_0_30px_rgba(255,255,255,0.05)]"
+          >
+            <Users className="w-10 h-10 text-primary animate-pulse" />
+          </motion.div>
+
+          <h1 className="text-2xl font-bold font-heading mb-2">Waiting for Players...</h1>
+          <p className="text-muted-foreground text-center max-w-md mb-12">
+            Share the invite link or code with your friends. The host can start the game once everyone has joined.
+          </p>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 w-full">
+            <AnimatePresence>
+              {players.map((player, idx) => (
+                <motion.div
+                  key={player.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: idx * 0.1 }}
+                  className="glass-card flex flex-col items-center p-4 border-primary/20"
+                >
+                  <div className="w-12 h-12 rounded-full bg-accent/20 flex items-center justify-center mb-3 mb-text-xl font-bold font-heading text-accent">
+                    {player.player_name.charAt(0).toUpperCase()}
+                  </div>
+                  <span className="font-semibold text-sm truncate w-full text-center">{player.player_name}</span>
+                  <span className="text-[10px] text-muted-foreground mt-1 uppercase tracking-wider">
+                    {player.player_id === session.hostId ? 'Host' : 'Ready'}
+                  </span>
+                </motion.div>
+              ))}
+
+              {/* Empty seats placeholders */}
+              {Array.from({ length: session.config.playerLimit - players.length }).map((_, idx) => (
+                <div key={`empty-${idx}`} className="border-2 border-dashed border-border/50 rounded-xl flex flex-col items-center justify-center p-4 opacity-50 bg-muted/10 h-[124px]">
+                  <div className="w-12 h-12 rounded-full border border-border/50 flex items-center justify-center mb-3">
+                    <Plus className="w-4 h-4 text-muted-foreground" />
+                  </div>
+                  <span className="text-xs font-semibold text-muted-foreground">Empty Seat</span>
+                </div>
+              ))}
+            </AnimatePresence>
+          </div>
+
+          {isHost && players.length >= 2 && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mt-16 w-full max-w-sm"
+            >
+              <Button variant="glow" size="lg" className="w-full py-6 text-lg">
+                <Play className="w-5 h-5 mr-2" /> Start Game
+              </Button>
+            </motion.div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Active Game State
   return (
     <div className="flex flex-col h-screen bg-background overflow-hidden">
       {/* Top bar */}
@@ -63,8 +230,8 @@ const PokerTable = () => {
             <ArrowLeft className="w-5 h-5" />
           </Button>
           <div>
-            <h2 className="text-sm font-heading font-semibold">Friday Night Poker</h2>
-            <p className="text-[10px] text-muted-foreground">Round 12 / 69 · Blinds 10/20</p>
+            <h2 className="text-sm font-heading font-semibold">{session.config.tableName}</h2>
+            <p className="text-[10px] text-muted-foreground">Round 1 / {session.config.totalRounds} · Blinds {session.config.smallBlind}/{session.config.bigBlind}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
