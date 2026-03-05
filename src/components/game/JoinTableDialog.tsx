@@ -40,6 +40,14 @@ const JoinTableDialog = ({ open, onOpenChange, defaultCode = "" }: JoinTableDial
         setErrorStatus(null);
 
         try {
+            // Pre-flight check: ensure the auth session is valid across tabs/restarts
+            const { data: { session: authSession }, error: authError } = await supabase.auth.getSession();
+            if (authError || !authSession) {
+                setErrorStatus("Your login session appears to be expired. Please sign in again.");
+                setIsJoining(false);
+                return;
+            }
+
             // Look up the session — query Supabase directly here for clearest error messages
             const { data: sessionData, error: sessionError } = await supabase
                 .from("sessions")

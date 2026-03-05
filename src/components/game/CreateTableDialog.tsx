@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Users, Timer, Coins, Layers, Zap, Copy, Share2, Check, Loader2, PartyPopper } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import { supabase } from "@/lib/supabase";
 
 interface CreateTableDialogProps {
   open: boolean;
@@ -44,6 +45,15 @@ const CreateTableDialog = ({ open, onOpenChange }: CreateTableDialogProps) => {
     }
     setIsCreating(true);
     try {
+      // Pre-flight check: ensure the auth session is actually valid across tabs / after clear
+      const { data: { session: authSession }, error: authError } = await supabase.auth.getSession();
+      if (authError || !authSession) {
+        toast.error("Your login session appears to be expired. Please sign in again.");
+        setIsCreating(false);
+        navigate("/auth?returnTo=/");
+        return;
+      }
+
       const session = await createSession(config, user.id);
       setCreatedSession({ inviteCode: session.inviteCode, id: session.id, hostId: session.hostId });
       toast.success("Table created!");
