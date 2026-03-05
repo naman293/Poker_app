@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import {
   ArrowLeft, MessageCircle, X as XIcon, ChevronsUp, Send, Users, Play,
-  Copy, Check, Plus, Timer, ArrowRightLeft, Clock, Zap,
+  Copy, Check, Plus, Timer, ArrowRightLeft, Clock, Zap, BarChart,
 } from "lucide-react";
 import PlayerSeat, { type PlayerData } from "@/components/game/PlayerSeat";
 import PlayingCard from "@/components/game/PlayingCard";
@@ -21,6 +21,7 @@ import {
 import { startHand, applyPlayerAction, type ActivePlayer, type HandBettingState } from "@/services/gameService";
 import type { Card } from "@/services/pokerEngine";
 import ChatPanel from "@/components/game/ChatPanel";
+import LiveStatsPanel from "@/components/game/LiveStatsPanel";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -105,6 +106,7 @@ const GamePage = () => {
   // UI/Game state
   const [raiseAmount, setRaiseAmount] = useState(0);
   const [showChat, setShowChat] = useState(false);
+  const [showStats, setShowStats] = useState(false);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [showWinner, setShowWinner] = useState<{ names: string[]; hand: string; pot: number } | null>(null);
@@ -652,8 +654,11 @@ const GamePage = () => {
               {copied ? <Check className="w-2.5 h-2.5 text-green-500" /> : <Copy className="w-2.5 h-2.5" />}
             </Button>
           </div>
+          <Button variant="ghost" size="icon" onClick={() => { setShowStats(!showStats); setShowChat(false); }}>
+            <BarChart className="w-4 h-4" />
+          </Button>
           <div className="relative">
-            <Button variant="ghost" size="icon" onClick={() => { setShowChat(!showChat); setUnreadChatCount(0); }}>
+            <Button variant="ghost" size="icon" onClick={() => { setShowChat(!showChat); setShowStats(false); setUnreadChatCount(0); }}>
               <MessageCircle className="w-4 h-4" />
             </Button>
             {unreadChatCount > 0 && !showChat && (
@@ -755,6 +760,18 @@ const GamePage = () => {
                 onMessageReceived={() => {
                   if (!showChat) setUnreadChatCount(c => c + 1);
                 }}
+              />
+            )}
+          </AnimatePresence>
+
+          {/* Stats Panel Component */}
+          <AnimatePresence>
+            {showStats && sessionId && myActive && (
+              <LiveStatsPanel
+                sessionId={sessionId}
+                myPlayerId={myActive.playerId}
+                players={players}
+                onClose={() => setShowStats(false)}
               />
             )}
           </AnimatePresence>

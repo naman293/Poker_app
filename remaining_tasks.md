@@ -39,25 +39,25 @@
 ---
 
 ## 5. Real-Time Multiplayer Gameplay
-- **WebSocket / Supabase Realtime Integration:** Subscribe to table channels for live updates.
-- **Game State Machine:** Server-authoritative game loop — deal, betting rounds, showdown.
-- **Turn System:** 30-second move timer with 10-second warning, auto-fold on timeout.
-- **Time Bank:** 10 chips per session (25s each), UI to activate, resets each session.
-- **Dealing Logic:** Shuffle, deal hole cards, flop/turn/river progression.
-- **Betting Rounds:** Pre-flop, flop, turn, river — fold, check, call, raise, all-in.
-- **Pot Calculation:** Main pot and side pots for all-in scenarios.
-- **Showdown & Winner Determination:** Hand evaluation, pot distribution.
-- **Dealer Button Rotation:** Move dealer, small blind, big blind each round.
-- **Blind Increase Mid-Session:** Increase blinds at configured intervals (slow/medium/fast).
-- **Host Transfer:** Allow host to transfer host role to another player.
-- **Player Disconnect Handling:** Grace period, auto-fold, reconnection logic.
+- [x] **WebSocket / Supabase Realtime Integration:** Subscribe to table channels for live updates.
+- [x] **Game State Machine:** Server-authoritative game loop — deal, betting rounds, showdown.
+- [x] **Turn System:** 30-second move timer with 10-second warning, auto-fold on timeout.
+- [x] **Time Bank:** 10 chips per session (25s each), UI to activate, resets each session.
+- [x] **Dealing Logic:** Shuffle, deal hole cards, flop/turn/river progression.
+- [x] **Betting Rounds:** Pre-flop, flop, turn, river — fold, check, call, raise, all-in.
+- [x] **Pot Calculation:** Main pot and side pots for all-in scenarios.
+- [x] **Showdown & Winner Determination:** Hand evaluation, pot distribution.
+- [x] **Dealer Button Rotation:** Move dealer, small blind, big blind each round.
+- [x] **Blind Increase Mid-Session:** Increase blinds at configured intervals (slow/medium/fast).
+- [x] **Host Transfer:** Allow host to transfer host role to another player.
+- [x] **Player Disconnect Handling:** Grace period, auto-fold, reconnection logic.
 
 ---
 
 ## 6. Real-Time Chat
-- **In-Game Chat Panel:** Send and receive messages in real-time via Supabase Realtime.
-- **Custom Emoji Support:** Allow users to use their custom-created emojis in chat.
-- **Chat Notifications:** Badge/indicator for unread messages when chat is closed.
+- [x] **In-Game Chat Panel:** Send and receive messages in real-time via Supabase Realtime.
+- [x] **Custom Emoji Support:** Allow users to use their custom-created emojis in chat.
+- [x] **Chat Notifications:** Badge/indicator for unread messages when chat is closed.
 
 ---
 
