@@ -20,6 +20,7 @@ import {
 } from "@/services/sessionService";
 import { startHand, applyPlayerAction, type ActivePlayer, type HandBettingState } from "@/services/gameService";
 import type { Card } from "@/services/pokerEngine";
+import ChatPanel from "@/components/game/ChatPanel";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -104,7 +105,7 @@ const GamePage = () => {
   // UI/Game state
   const [raiseAmount, setRaiseAmount] = useState(0);
   const [showChat, setShowChat] = useState(false);
-  const [chatMessage, setChatMessage] = useState("");
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
   const [showWinner, setShowWinner] = useState<{ names: string[]; hand: string; pot: number } | null>(null);
   const [lastActions, setLastActions] = useState<Record<string, { action: string; amount: number }>>({});
@@ -651,9 +652,16 @@ const GamePage = () => {
               {copied ? <Check className="w-2.5 h-2.5 text-green-500" /> : <Copy className="w-2.5 h-2.5" />}
             </Button>
           </div>
-          <Button variant="ghost" size="icon" onClick={() => setShowChat(!showChat)}>
-            <MessageCircle className="w-4 h-4" />
-          </Button>
+          <div className="relative">
+            <Button variant="ghost" size="icon" onClick={() => { setShowChat(!showChat); setUnreadChatCount(0); }}>
+              <MessageCircle className="w-4 h-4" />
+            </Button>
+            {unreadChatCount > 0 && !showChat && (
+              <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[9px] font-bold text-destructive-foreground">
+                {unreadChatCount > 9 ? '9+' : unreadChatCount}
+              </span>
+            )}
+          </div>
         </div>
       </header>
 
@@ -736,26 +744,18 @@ const GamePage = () => {
             </div>
           )}
 
-          {/* Chat Panel */}
+          {/* Chat Panel Component */}
           <AnimatePresence>
-            {showChat && (
-              <motion.div className="absolute right-2 top-12 bottom-4 w-64 glass-card flex flex-col overflow-hidden z-20"
-                initial={{ opacity: 0, x: 50 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 50 }}>
-                <div className="flex items-center justify-between p-3 border-b border-border/50">
-                  <span className="text-sm font-heading font-semibold">Chat</span>
-                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setShowChat(false)}>
-                    <XIcon className="w-3 h-3" />
-                  </Button>
-                </div>
-                <div className="flex-1 p-3 overflow-y-auto text-xs text-muted-foreground italic">
-                  Chat coming soon...
-                </div>
-                <div className="p-2 border-t border-border/50 flex gap-1">
-                  <Input placeholder="Type..." value={chatMessage} onChange={e => setChatMessage(e.target.value)}
-                    className="h-8 text-xs bg-muted/50 border-border/50" />
-                  <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0"><Send className="w-3 h-3" /></Button>
-                </div>
-              </motion.div>
+            {showChat && sessionId && myActive && (
+              <ChatPanel
+                sessionId={sessionId}
+                myPlayerId={myActive.playerId}
+                myPlayerName={myActive.playerName}
+                onClose={() => setShowChat(false)}
+                onMessageReceived={() => {
+                  if (!showChat) setUnreadChatCount(c => c + 1);
+                }}
+              />
             )}
           </AnimatePresence>
         </div>

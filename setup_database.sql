@@ -65,6 +65,8 @@ CREATE TABLE public.session_players (
     current_bet     INT     DEFAULT 0,
     total_bet       INT     DEFAULT 0,
     last_action     TEXT,
+    time_bank_chips INT     DEFAULT 10,
+    last_seen       TIMESTAMPTZ,
     joined_at       TIMESTAMPTZ DEFAULT now() NOT NULL,
     UNIQUE(session_id, player_id)
 );
@@ -115,15 +117,43 @@ CREATE TABLE public.hand_actions (
 ALTER TABLE public.hand_actions DISABLE ROW LEVEL SECURITY;
 
 -- ============================================================
--- 7. REALTIME
+-- 7. SESSION MESSAGES (Chat)
+-- ============================================================
+CREATE TABLE public.session_messages (
+    id          UUID    DEFAULT gen_random_uuid() PRIMARY KEY,
+    session_id  UUID    NOT NULL REFERENCES public.sessions(id) ON DELETE CASCADE,
+    player_id   TEXT    NOT NULL,
+    player_name TEXT    NOT NULL,
+    content     TEXT    NOT NULL,
+    created_at  TIMESTAMPTZ DEFAULT now() NOT NULL
+);
+
+ALTER TABLE public.session_messages DISABLE ROW LEVEL SECURITY;
+
+-- ============================================================
+-- 8. CUSTOM EMOJIS
+-- ============================================================
+CREATE TABLE public.custom_emojis (
+    id          UUID    DEFAULT gen_random_uuid() PRIMARY KEY,
+    creator_id  TEXT    NOT NULL,
+    name        TEXT    NOT NULL,
+    image_url   TEXT    NOT NULL,
+    created_at  TIMESTAMPTZ DEFAULT now() NOT NULL
+);
+
+ALTER TABLE public.custom_emojis DISABLE ROW LEVEL SECURITY;
+
+-- ============================================================
+-- 9. REALTIME
 -- ============================================================
 ALTER PUBLICATION supabase_realtime ADD TABLE public.sessions;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.session_players;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.hands;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.hand_actions;
+ALTER PUBLICATION supabase_realtime ADD TABLE public.session_messages;
 
 -- ============================================================
--- 8. AUTH TRIGGER  — auto-create profile when user signs up
+-- 10. AUTH TRIGGER  — auto-create profile when user signs up
 -- ============================================================
 CREATE OR REPLACE FUNCTION public.handle_new_user()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
