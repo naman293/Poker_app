@@ -1,132 +1,121 @@
 -- ============================================================
--- TableTales Full Database Schema
--- Run this in Supabase SQL Editor to reset and rebuild all tables
+-- TableTales Full Database Schema  v2
+-- Paste this ENTIRE script into Supabase → SQL Editor → Run
 -- ============================================================
 
--- Drop all tables in dependency order
-DROP TABLE IF EXISTS public.hand_actions CASCADE;
-DROP TABLE IF EXISTS public.hands CASCADE;
+-- 1. Drop everything in dependency order (safe re-run)
+DROP TRIGGER  IF EXISTS on_auth_user_created ON auth.users;
+DROP FUNCTION IF EXISTS public.handle_new_user();
+
+DROP TABLE IF EXISTS public.hand_actions    CASCADE;
+DROP TABLE IF EXISTS public.hands           CASCADE;
 DROP TABLE IF EXISTS public.session_players CASCADE;
-DROP TABLE IF EXISTS public.sessions CASCADE;
-DROP TABLE IF EXISTS public.profiles CASCADE;
+DROP TABLE IF EXISTS public.sessions        CASCADE;
+DROP TABLE IF EXISTS public.profiles        CASCADE;
 
 -- ============================================================
--- 1. PROFILES
+-- 2. PROFILES
 -- ============================================================
 CREATE TABLE public.profiles (
-    id TEXT PRIMARY KEY,                       -- matches Supabase auth UID or mock player ID
-    username TEXT NOT NULL DEFAULT 'Player',
-    avatar_url TEXT,
-    bio TEXT DEFAULT '',
-    total_sessions INT DEFAULT 0,
-    total_winnings INT DEFAULT 0,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now()) NOT NULL
+    id           TEXT PRIMARY KEY,          -- Supabase auth UID (UUID stored as text)
+    username     TEXT NOT NULL DEFAULT 'Player',
+    avatar_url   TEXT,
+    bio          TEXT DEFAULT '',
+    total_sessions  INT DEFAULT 0,
+    total_winnings  INT DEFAULT 0,
+    created_at   TIMESTAMPTZ DEFAULT now() NOT NULL
 );
 
-ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Public read" ON public.profiles FOR SELECT USING (true);
-CREATE POLICY "Public insert" ON public.profiles FOR INSERT WITH CHECK (true);
-CREATE POLICY "Public update" ON public.profiles FOR UPDATE USING (true);
+-- Disable RLS so the anon key can insert/select without policy errors
+ALTER TABLE public.profiles DISABLE ROW LEVEL SECURITY;
 
 -- ============================================================
--- 2. SESSIONS (Game Tables)
+-- 3. SESSIONS (Game Tables)
 -- ============================================================
 CREATE TABLE public.sessions (
-    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-    "inviteCode" TEXT NOT NULL UNIQUE,
-    config JSONB NOT NULL,               -- { tableName, smallBlind, bigBlind, playerLimit, totalRounds, startingChips, turnTimer, blindIncrease }
-    "hostId" TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'waiting',  -- waiting | active | completed
-    current_hand_id UUID,                -- FK to hands.id (set after each deal)
-    current_dealer_seat INT DEFAULT 0,   -- rotating dealer button seat index
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now()) NOT NULL,
-    started_at TIMESTAMP WITH TIME ZONE,
-    ended_at TIMESTAMP WITH TIME ZONE
+    id                  UUID    DEFAULT gen_random_uuid() PRIMARY KEY,
+    "inviteCode"        TEXT    NOT NULL UNIQUE,
+    config              JSONB   NOT NULL DEFAULT '{}',
+    "hostId"            TEXT    NOT NULL,
+    status              TEXT    NOT NULL DEFAULT 'waiting',   -- waiting | active | completed
+    current_hand_id     UUID,
+    current_dealer_seat INT     DEFAULT 0,
+    created_at          TIMESTAMPTZ DEFAULT now() NOT NULL,
+    started_at          TIMESTAMPTZ,
+    ended_at            TIMESTAMPTZ
 );
 
-ALTER TABLE public.sessions ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Public read" ON public.sessions FOR SELECT USING (true);
-CREATE POLICY "Public insert" ON public.sessions FOR INSERT WITH CHECK (true);
-CREATE POLICY "Public update" ON public.sessions FOR UPDATE USING (true);
+ALTER TABLE public.sessions DISABLE ROW LEVEL SECURITY;
 
 -- ============================================================
--- 3. SESSION PLAYERS
+-- 4. SESSION PLAYERS
 -- ============================================================
 CREATE TABLE public.session_players (
-    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-    session_id UUID REFERENCES public.sessions(id) ON DELETE CASCADE NOT NULL,
-    player_id TEXT NOT NULL,
-    player_name TEXT NOT NULL,
-    seat_index INT,                      -- assigned when game starts (0-based)
-    chips INT NOT NULL DEFAULT 1000,     -- updated after each hand
-    hole_cards JSONB DEFAULT '[]',       -- [ { suit, rank }, { suit, rank } ] — only visible to the player
-    status TEXT NOT NULL DEFAULT 'waiting', -- waiting | active | folded | all_in | sitting_out | eliminated
-    is_dealer BOOLEAN DEFAULT false,
-    is_small_blind BOOLEAN DEFAULT false,
-    is_big_blind BOOLEAN DEFAULT false,
-    current_bet INT DEFAULT 0,           -- chips bet in current betting round
-    total_bet INT DEFAULT 0,             -- chips bet over entire hand (for side pots)
-    last_action TEXT,                   -- fold | check | call | raise | all_in | small_blind | big_blind
-    joined_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now()) NOT NULL,
-    UNIQUE(session_id, player_id),
-    UNIQUE(session_id, seat_index)
+    id              UUID    DEFAULT gen_random_uuid() PRIMARY KEY,
+    session_id      UUID    NOT NULL REFERENCES public.sessions(id) ON DELETE CASCADE,
+    player_id       TEXT    NOT NULL,
+    player_name     TEXT    NOT NULL,
+    seat_index      INT,
+    chips           INT     NOT NULL DEFAULT 1000,
+    hole_cards      JSONB   DEFAULT '[]',
+    status          TEXT    NOT NULL DEFAULT 'waiting',
+    is_dealer       BOOLEAN DEFAULT false,
+    is_small_blind  BOOLEAN DEFAULT false,
+    is_big_blind    BOOLEAN DEFAULT false,
+    current_bet     INT     DEFAULT 0,
+    total_bet       INT     DEFAULT 0,
+    last_action     TEXT,
+    joined_at       TIMESTAMPTZ DEFAULT now() NOT NULL,
+    UNIQUE(session_id, player_id)
 );
 
-ALTER TABLE public.session_players ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Public read" ON public.session_players FOR SELECT USING (true);
-CREATE POLICY "Public insert" ON public.session_players FOR INSERT WITH CHECK (true);
-CREATE POLICY "Public update" ON public.session_players FOR UPDATE USING (true);
+ALTER TABLE public.session_players DISABLE ROW LEVEL SECURITY;
 
 -- ============================================================
--- 4. HANDS
+-- 5. HANDS
 -- ============================================================
 CREATE TABLE public.hands (
-    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-    session_id UUID REFERENCES public.sessions(id) ON DELETE CASCADE NOT NULL,
-    hand_number INT NOT NULL DEFAULT 1,
-    community_cards JSONB DEFAULT '[]',  -- [ { suit, rank } ] — grows as street advances
-    deck JSONB DEFAULT '[]',             -- remaining shuffled deck (managed by host)
-    pot INT DEFAULT 0,
-    side_pots JSONB DEFAULT '[]',        -- [ { amount, eligible_player_ids[] } ]
-    street TEXT DEFAULT 'preflop',       -- preflop | flop | turn | river | showdown
-    current_player_seat INT,             -- whose turn it is (seat_index)
-    small_blind INT NOT NULL DEFAULT 10,
-    big_blind INT NOT NULL DEFAULT 20,
-    winner_player_ids JSONB DEFAULT '[]',
-    winning_hand TEXT,                   -- e.g. "Full House"
-    status TEXT DEFAULT 'active',        -- active | completed
-    betting_state JSONB DEFAULT '{}',    -- { maxBet, lastRaiserSeat, actedSeats[] }
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now()) NOT NULL,
-    completed_at TIMESTAMP WITH TIME ZONE
+    id                  UUID    DEFAULT gen_random_uuid() PRIMARY KEY,
+    session_id          UUID    NOT NULL REFERENCES public.sessions(id) ON DELETE CASCADE,
+    hand_number         INT     NOT NULL DEFAULT 1,
+    community_cards     JSONB   DEFAULT '[]',
+    deck                JSONB   DEFAULT '[]',
+    pot                 INT     DEFAULT 0,
+    side_pots           JSONB   DEFAULT '[]',
+    street              TEXT    DEFAULT 'preflop',
+    current_player_seat INT,
+    small_blind         INT     NOT NULL DEFAULT 10,
+    big_blind           INT     NOT NULL DEFAULT 20,
+    winner_player_ids   JSONB   DEFAULT '[]',
+    winning_hand        TEXT,
+    status              TEXT    DEFAULT 'active',
+    betting_state       JSONB   DEFAULT '{}',
+    created_at          TIMESTAMPTZ DEFAULT now() NOT NULL,
+    completed_at        TIMESTAMPTZ
 );
 
-ALTER TABLE public.hands ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Public read" ON public.hands FOR SELECT USING (true);
-CREATE POLICY "Public insert" ON public.hands FOR INSERT WITH CHECK (true);
-CREATE POLICY "Public update" ON public.hands FOR UPDATE USING (true);
+ALTER TABLE public.hands DISABLE ROW LEVEL SECURITY;
 
 -- ============================================================
--- 5. HAND ACTIONS
+-- 6. HAND ACTIONS
 -- ============================================================
 CREATE TABLE public.hand_actions (
-    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-    hand_id UUID REFERENCES public.hands(id) ON DELETE CASCADE NOT NULL,
-    session_id UUID REFERENCES public.sessions(id) ON DELETE CASCADE NOT NULL,
-    player_id TEXT NOT NULL,
-    player_name TEXT NOT NULL,
-    seat_index INT NOT NULL,
-    street TEXT NOT NULL,                -- preflop | flop | turn | river
-    action TEXT NOT NULL,               -- fold | check | call | raise | all_in | small_blind | big_blind
-    amount INT DEFAULT 0,               -- chips involved (0 for check/fold)
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc', now()) NOT NULL
+    id          UUID    DEFAULT gen_random_uuid() PRIMARY KEY,
+    hand_id     UUID    NOT NULL REFERENCES public.hands(id) ON DELETE CASCADE,
+    session_id  UUID    NOT NULL REFERENCES public.sessions(id) ON DELETE CASCADE,
+    player_id   TEXT    NOT NULL,
+    player_name TEXT    NOT NULL,
+    seat_index  INT     NOT NULL,
+    street      TEXT    NOT NULL,
+    action      TEXT    NOT NULL,
+    amount      INT     DEFAULT 0,
+    created_at  TIMESTAMPTZ DEFAULT now() NOT NULL
 );
 
-ALTER TABLE public.hand_actions ENABLE ROW LEVEL SECURITY;
-CREATE POLICY "Public read" ON public.hand_actions FOR SELECT USING (true);
-CREATE POLICY "Public insert" ON public.hand_actions FOR INSERT WITH CHECK (true);
+ALTER TABLE public.hand_actions DISABLE ROW LEVEL SECURITY;
 
 -- ============================================================
--- Enable Realtime on all tables
+-- 7. REALTIME
 -- ============================================================
 ALTER PUBLICATION supabase_realtime ADD TABLE public.sessions;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.session_players;
@@ -134,25 +123,28 @@ ALTER PUBLICATION supabase_realtime ADD TABLE public.hands;
 ALTER PUBLICATION supabase_realtime ADD TABLE public.hand_actions;
 
 -- ============================================================
--- 6. AUTH TRIGGER (Creates profile on signup)
+-- 8. AUTH TRIGGER  — auto-create profile when user signs up
 -- ============================================================
 CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS trigger
-LANGUAGE plpgsql
-SECURITY DEFINER SET search_path = public
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
 AS $$
 BEGIN
   INSERT INTO public.profiles (id, username, avatar_url)
   VALUES (
-    NEW.id,
-    COALESCE(NEW.raw_user_meta_data->>'username', split_part(NEW.email, '@', 1)),
+    NEW.id::TEXT,
+    COALESCE(
+      NEW.raw_user_meta_data->>'username',
+      NEW.raw_user_meta_data->>'full_name',
+      split_part(NEW.email, '@', 1),
+      'Player'
+    ),
     NEW.raw_user_meta_data->>'avatar_url'
-  );
+  )
+  ON CONFLICT (id) DO NOTHING;   -- idempotent: never blow up on re-run
   RETURN NEW;
 END;
 $$;
 
-DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW EXECUTE PROCEDURE public.handle_new_user();

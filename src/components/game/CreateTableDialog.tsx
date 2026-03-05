@@ -47,8 +47,10 @@ const CreateTableDialog = ({ open, onOpenChange }: CreateTableDialogProps) => {
       const session = await createSession(config, user.id);
       setCreatedSession({ inviteCode: session.inviteCode, id: session.id, hostId: session.hostId });
       toast.success("Table created!");
-    } catch (error) {
-      toast.error("Failed to create table");
+    } catch (error: unknown) {
+      const msg = error instanceof Error ? error.message : "Unknown error";
+      console.error("Create table error:", error);
+      toast.error(`Failed to create table: ${msg}`);
     } finally {
       setIsCreating(false);
     }
