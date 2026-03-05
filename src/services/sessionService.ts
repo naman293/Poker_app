@@ -215,3 +215,36 @@ export const updateSessionBlinds = async (
   if (error) throw new Error(error.message);
 };
 
+/**
+ * End a session, marking it completed and saving player profits.
+ */
+export const endSession = async (
+  sessionId: string,
+  players: SessionPlayer[],
+  buyIn: number
+): Promise<void> => {
+  // 1. Mark session complete
+  await supabase
+    .from("sessions")
+    .update({ status: "completed", ended_at: new Date().toISOString() })
+    .eq("id", sessionId);
+
+  // 2. Update player stats in their profiles
+  // Since some players might not be logged in (or we need to do it in bulk),
+  // we could use a postgres function, but doing it one-by-one frontend side is fine for the MVP
+  // as the host is driving it.
+  const updates = players.map(async (p) => {
+    const profit = (p.chips ?? 0) - buyIn;
+    // get current profile
+    const { data: prof } = await supabase.from('profiles').select('total_sessions, total_winnings').eq('id', p.player_id).single();
+    if (prof) {
+      await supabase.from('profiles').update({
+        total_sessions: (prof.total_sessions ?? 0) + 1,
+        total_winnings: (prof.total_winnings ?? 0) + profit
+      }).eq('id', p.player_id);
+    }
+  });
+
+  await Promise.all(updates);
+};
+

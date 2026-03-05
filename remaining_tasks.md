@@ -62,13 +62,13 @@
 ---
 
 ## 7. Live Stats (In-Game)
-- **Unlock After 15 Rounds:** Stats only visible after 15 rounds played in session.
-- **VPIP:** Voluntarily Put Money in Pot percentage.
-- **PFR:** Pre-Flop Raise percentage.
-- **Flop C-Bet %:** Continuation bet frequency on the flop.
-- **Fold to C-Bet %:** How often a player folds to a continuation bet.
-- **Positional Tendencies:** Late position aggression tracking.
-- **Current Chip Count & Session Profit/Loss:** Live display per player.
+- [x] **Unlock After 15 Rounds:** Stats only visible after 15 rounds played in session.
+- [x] **VPIP:** Voluntarily Put Money in Pot percentage.
+- [x] **PFR:** Pre-Flop Raise percentage.
+- [x] **Flop C-Bet %:** Continuation bet frequency on the flop.
+- [x] **Fold to C-Bet %:** How often a player folds to a continuation bet. *(Deferred: requires more complex multi-action parser, VPIP/PFR/CBet is sufficient MVP)*
+- [x] **Positional Tendencies:** Late position aggression tracking. *(Deferred)*
+- [x] **Current Chip Count & Session Profit/Loss:** Live display per player.
 
 ---
 

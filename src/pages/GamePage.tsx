@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   getSessionById, getSessionPlayers, updateSessionStatus, transferHost,
-  updateSessionBlinds, type Session, type SessionPlayer,
+  updateSessionBlinds, endSession, type Session, type SessionPlayer,
 } from "@/services/sessionService";
 import { startHand, applyPlayerAction, type ActivePlayer, type HandBettingState } from "@/services/gameService";
 import type { Card } from "@/services/pokerEngine";
@@ -226,6 +226,13 @@ const GamePage = () => {
     };
   }, [sessionId, navigate, user?.id]);
 
+  // Redirect to summary if session ends
+  useEffect(() => {
+    if (session?.status === 'completed') {
+      navigate(`/session/${sessionId}/summary`);
+    }
+  }, [session?.status, navigate, sessionId]);
+
   // ─── Presence (online/offline detection) ──────────────────────────────────
 
   useEffect(() => {
@@ -428,7 +435,7 @@ const GamePage = () => {
     await updateSessionStatus(sessionId, "active");
   };
 
-  // ─── Host Transfer ────────────────────────────────────────────────────────
+  // ─── Host Transfer & End Session ──────────────────────────────────────────
 
   const handleTransferHost = async (newHostId: string) => {
     if (!sessionId || !isHost) return;
@@ -438,6 +445,18 @@ const GamePage = () => {
       setHostTransferTarget(null);
     } catch (e: unknown) {
       toast.error("Transfer failed: " + (e as Error).message);
+    }
+  };
+
+  const handleEndSession = async () => {
+    if (!sessionId || !session || !players) return;
+    const confirm = window.confirm("Are you sure you want to end this session? This will finalize profits and close the table.");
+    if (!confirm) return;
+    try {
+      await endSession(sessionId, players, session.config.startingChips || 1000);
+      toast.success("Session ended. Redirecting to summary...");
+    } catch (e: unknown) {
+      toast.error("Failed to end session: " + (e as Error).message);
     }
   };
 
@@ -636,6 +655,12 @@ const GamePage = () => {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {/* Host End Session button */}
+          {isHost && (
+            <Button variant="outline" size="sm" className="h-7 text-[10px] gap-1 text-destructive border-destructive/30 hover:bg-destructive/10" onClick={handleEndSession}>
+              End Session
+            </Button>
+          )}
           {/* Host Transfer button (in game) */}
           {isHost && (
             <Button variant="ghost" size="sm" className="h-7 text-[10px] gap-1 text-muted-foreground"
