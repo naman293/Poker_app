@@ -1,8 +1,18 @@
 import { Button } from "@/components/ui/button";
-import { Play } from "lucide-react";
+import { Play, LogIn } from "lucide-react";
 import { motion } from "framer-motion";
+import { useAuth } from "@/contexts/AuthContext";
+import { useNavigate } from "react-router-dom";
 
 const WelcomeBanner = () => {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+
+  const username = user?.user_metadata?.full_name
+    || user?.user_metadata?.username
+    || user?.email?.split("@")[0]
+    || null;
+
   return (
     <motion.div
       className="relative rounded-2xl overflow-hidden h-48"
@@ -22,7 +32,7 @@ const WelcomeBanner = () => {
           animate={{ opacity: 1, x: 0 }}
           transition={{ delay: 0.2 }}
         >
-          Welcome to TableTales
+          {user && username ? `Welcome back, ${username.split(" ")[0]}!` : "Welcome to TableTales"}
         </motion.h1>
         <motion.p
           className="text-muted-foreground mb-4 text-sm"
@@ -30,17 +40,32 @@ const WelcomeBanner = () => {
           animate={{ opacity: 1, x: 0 }}
           transition={{ delay: 0.3 }}
         >
-          Your private poker league awaits
+          {user ? "Your private poker league awaits — create or join a table below." : "Sign in to start playing private Texas Hold'em with friends."}
         </motion.p>
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.4 }}
+          className="flex gap-3"
         >
-          <Button variant="glow" size="lg" className="w-fit">
-            <Play className="w-4 h-4" />
-            Start Playing
-          </Button>
+          {user ? (
+            <Button variant="glow" size="lg" className="w-fit" onClick={() => {
+              document.getElementById("quick-play-section")?.scrollIntoView({ behavior: "smooth" });
+            }}>
+              <Play className="w-4 h-4" />
+              Start Playing
+            </Button>
+          ) : (
+            <>
+              <Button variant="glow" size="lg" className="w-fit" onClick={() => navigate("/auth")}>
+                <LogIn className="w-4 h-4" />
+                Sign In
+              </Button>
+              <Button variant="outline" size="lg" className="w-fit" onClick={() => navigate("/auth?mode=signup")}>
+                Create Account
+              </Button>
+            </>
+          )}
         </motion.div>
       </div>
     </motion.div>

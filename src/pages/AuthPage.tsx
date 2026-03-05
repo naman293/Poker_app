@@ -13,8 +13,9 @@ const AuthPage = () => {
     const { user, loading } = useAuth();
     const [searchParams] = useSearchParams();
     const returnTo = searchParams.get("returnTo") || "/";
+    const mode = searchParams.get("mode"); // "signup" or null
 
-    const [isLogin, setIsLogin] = useState(true);
+    const [isLogin, setIsLogin] = useState(mode !== "signup");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [username, setUsername] = useState("");

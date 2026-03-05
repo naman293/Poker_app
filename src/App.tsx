@@ -21,8 +21,8 @@ const App = () => (
         <BrowserRouter>
           <Routes>
             <Route path="/auth" element={<AuthPage />} />
-            <Route path="/" element={<ProtectedRoute><Index /></ProtectedRoute>} />
-            <Route path="/join/:code" element={<ProtectedRoute><Index /></ProtectedRoute>} />
+            <Route path="/" element={<Index />} />
+            <Route path="/join/:code" element={<Index />} />
             <Route path="/game" element={<ProtectedRoute><GamePage /></ProtectedRoute>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
