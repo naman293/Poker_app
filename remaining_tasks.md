@@ -73,22 +73,22 @@
 ---
 
 ## 8. Session Stats & Leaderboard
-- **Session Summary Screen:** Post-game screen showing all player results.
-- **Session Leaderboard:** Ranked by total profit for the session.
-- **Animated Trophy Emoji:** Top profit winner earns animated trophy; trophy updates with win count.
-- **Hand History Log:** Browsable log of every hand in a completed session.
-- **Replay View:** Visual replay of hands after session ends.
-- **Lifetime Cumulative Stats:** Aggregate stats across all sessions per player.
-- **Session-by-Session Breakdown:** Historical list of all past sessions with details.
+- [x] **Session Summary Screen:** Post-game screen showing all player results.
+- [x] **Session Leaderboard:** Ranked by total profit for the session.
+- [x] **Animated Trophy Emoji:** Top profit winner earns animated trophy; trophy updates with win count.
+- [x] **Hand History Log:** Browsable log of every hand in a completed session.
+- [ ] **Replay View:** Visual replay of hands after session ends. *(Deferred)*
+- [x] **Lifetime Cumulative Stats:** Aggregate stats across all sessions per player.
+- [x] **Session-by-Session Breakdown:** Historical list of all past sessions with details.
 
 ---
 
 ## 9. Profile Section
-- **Edit Username:** Allow users to update their display name.
-- **Edit Profile Picture:** Upload and crop avatar image (Supabase Storage).
-- **Edit Bio/Description:** Free-text bio field.
-- **Custom Emoji Creator:** UI to upload/create custom emojis tied to the user.
-- **Email Display (Read-Only):** Show email but prevent changes.
+- [x] **Edit Username:** Allow users to update their display name (Supabase Auth).
+- [ ] **Edit Profile Picture:** Upload and crop avatar image (Supabase Storage). *(Deferred)*
+- [ ] **Edit Bio/Description:** Free-text bio field. *(Deferred)*
+- [x] **Custom Emoji Creator:** UI to upload/create custom emojis tied to the user.
+- [x] **Email Display (Read-Only):** Show email but prevent changes.
 
 ---
 

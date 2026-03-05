@@ -63,3 +63,19 @@ export const getCustomEmojis = async (): Promise<CustomEmoji[]> => {
     }
     return data as CustomEmoji[];
 };
+
+/** Upload a new custom emoji (base64 string) */
+export const uploadCustomEmoji = async (
+    creatorId: string,
+    name: string,
+    base64Url: string
+): Promise<CustomEmoji> => {
+    const { data, error } = await supabase
+        .from("custom_emojis")
+        .insert([{ creator_id: creatorId, name, image_url: base64Url }])
+        .select()
+        .single();
+
+    if (error) throw new Error(error.message);
+    return data as CustomEmoji;
+};

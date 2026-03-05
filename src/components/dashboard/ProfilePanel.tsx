@@ -3,10 +3,13 @@ import { Trophy, Flame, Target, TrendingUp, LogOut, LogIn, UserPlus } from "luci
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { EmojiManagerDialog } from "./EmojiManagerDialog";
 
 const ProfilePanel = () => {
   const { profile, user, signOut, loading } = useAuth();
   const navigate = useNavigate();
+  const [showEmojiDialog, setShowEmojiDialog] = useState(false);
 
   const username = profile?.username || user?.user_metadata?.full_name || "Player";
   const initials = username.substring(0, 2).toUpperCase();
@@ -120,6 +123,16 @@ const ProfilePanel = () => {
               <p className="text-[10px] text-muted-foreground uppercase tracking-wider">Streak</p>
             </div>
           </div>
+
+          <Button
+            variant="outline"
+            size="sm"
+            className="w-full mt-4 text-xs font-heading font-semibold border-primary/20 hover:bg-primary/10"
+            onClick={() => setShowEmojiDialog(true)}
+          >
+            <Flame className="w-3.5 h-3.5 mr-1.5 text-orange-500" />
+            Manage Custom Emojis
+          </Button>
         </motion.div>
       )}
 
@@ -149,6 +162,7 @@ const ProfilePanel = () => {
           </p>
         )}
       </motion.div>
+      <EmojiManagerDialog open={showEmojiDialog} onOpenChange={setShowEmojiDialog} />
     </aside>
   );
 };
