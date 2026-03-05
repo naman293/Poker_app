@@ -7,4 +7,18 @@ if (!supabaseUrl || !supabaseKey) {
     throw new Error("Missing Supabase environment variables");
 }
 
-export const supabase = createClient(supabaseUrl, supabaseKey);
+// Use a unique storage key so multiple dev-server tabs don't fight over the auth lock.
+// Also configure autoRefreshToken and persistSession correctly.
+export const supabase = createClient(supabaseUrl, supabaseKey, {
+    auth: {
+        storageKey: 'tabletales-auth-token',
+        autoRefreshToken: true,
+        persistSession: true,
+        detectSessionInUrl: true,
+    },
+    global: {
+        headers: {
+            'X-Client-Info': 'tabletales/1.0',
+        },
+    },
+});
