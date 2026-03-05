@@ -300,12 +300,14 @@ export async function applyPlayerAction(
     // Check if betting round is done
     const active = updatedPlayers.filter(p => p.status === 'active');
     const allActed = active.every(p => p.lastAction !== undefined && p.currentBet >= newMaxBet);
+    // All players who are still in the hand are all-in — no more actions possible
+    const allInRunout = notFolded.every(p => p.status === 'all_in');
     const allInOrFolded = active.length === 0;
 
     if (allActed || allInOrFolded) {
         // Street is done — advance
         await supabase.from('hands').update({ pot: newPot, current_player_seat: null }).eq('id', handId);
-        await _advanceStreet(handId, sessionId, freshHand.street, freshHand.deck, updatedPlayers, newPot, bigBlind);
+        await _advanceStreet(handId, sessionId, freshHand.street, freshHand.deck, updatedPlayers, newPot, bigBlind, allInRunout);
     } else {
         // Continue to next player
         const nextSeat = nextActiveSeatInHand(player.seatIndex, updatedPlayers);
@@ -335,6 +337,11 @@ function nextActiveSeatInHand(currentSeat: number, players: ActivePlayer[]): num
     return seats[(idx + 1) % seats.length];
 }
 
+// Helper: pause for all-in runout animation
+function delay(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 async function _advanceStreet(
     handId: string,
     sessionId: string,
@@ -342,7 +349,8 @@ async function _advanceStreet(
     currentDeck: Card[],
     players: ActivePlayer[],
     pot: number,
-    bigBlind: number
+    bigBlind: number,
+    allInRunout: boolean = false   // true when all remaining players are already all-in
 ) {
     const streetOrder = ['preflop', 'flop', 'turn', 'river', 'showdown'];
     const currentIdx = streetOrder.indexOf(currentStreet);
@@ -363,7 +371,7 @@ async function _advanceStreet(
     const allComm = [...(hand?.community_cards ?? []), ...newCommCards];
 
     if (nextStreet === 'showdown') {
-        // Auto-resolve
+        // All cards dealt — go directly to showdown
         await supabase.from('hands').update({
             street: 'showdown',
             community_cards: allComm,
@@ -374,15 +382,44 @@ async function _advanceStreet(
         return;
     }
 
-    // Reset current_bet for all active players on new street
-    const activePlayers = players.filter(p => p.status === 'active' || p.status === 'all_in');
-    const firstSeat = activePlayers.filter(p => p.status === 'active').map(p => p.seatIndex).sort((a, b) => a - b)[0] ?? null;
+    // All players are all-in — no player action needed on this or future streets.
+    // Update the DB to show the new cards and signal no player is to act.
+    const notFolded = players.filter(p => p.status !== 'folded' && p.status !== 'eliminated');
+    const stillAllIn = notFolded.every(p => p.status === 'all_in');
 
+    if (allInRunout || stillAllIn) {
+        // Deal the street, set no active player, then auto-chain to the next street
+        await supabase.from('hands').update({
+            street: nextStreet,
+            community_cards: allComm,
+            deck: remainingDeck,
+            current_player_seat: null,   // no one to act
+            betting_state: {
+                street: nextStreet,
+                maxBet: 0,
+                lastRaiserSeat: -1,
+                actedSeats: [],
+                allInRunout: true,   // flag for UI to skip timer
+            },
+        }).eq('id', handId);
+
+        // Auto-advance to next street after a short pause (visual effect)
+        await delay(1800);
+        await _advanceStreet(handId, sessionId, nextStreet, remainingDeck, players, pot, bigBlind, true);
+        return;
+    }
+
+    // Normal street — at least one player can act
     // Reset per-street bets for active (not all-in) players
     const resetUpdates = players.filter(p => p.status === 'active').map(p =>
         supabase.from('session_players').update({ current_bet: 0, last_action: null }).eq('id', p.id)
     );
     await Promise.all(resetUpdates);
+
+    const firstSeat = players
+        .filter(p => p.status === 'active')
+        .map(p => p.seatIndex)
+        .sort((a, b) => a - b)[0] ?? null;
 
     await supabase.from('hands').update({
         street: nextStreet,
@@ -394,6 +431,7 @@ async function _advanceStreet(
             maxBet: 0,
             lastRaiserSeat: -1,
             actedSeats: [],
+            allInRunout: false,
         },
     }).eq('id', handId);
 }
