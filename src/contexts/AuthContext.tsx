@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
 import { User, Session } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 
@@ -28,26 +28,101 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [profile, setProfile] = useState<Profile | null>(null);
     const [loading, setLoading] = useState(true);
 
+    const fetchProfile = useCallback(async (authUser: User) => {
+        try {
+            // Try to fetch existing profile
+            const { data, error } = await supabase
+                .from("profiles")
+                .select("*")
+                .eq("id", authUser.id)
+                .maybeSingle();  // Returns null (not error) when not found
+
+            if (error) {
+                // Log the error but DO NOT sign the user out — it may be transient
+                console.error("Error fetching profile:", error.message, error.code);
+                setLoading(false);
+                return;
+            }
+
+            if (data) {
+                setProfile(data as Profile);
+                setLoading(false);
+                return;
+            }
+
+            // Profile doesn't exist — auto-create it (should be rare after the DB trigger is in place)
+            console.warn("Profile not found — auto-creating...");
+            const username =
+                authUser.user_metadata?.username ||
+                authUser.user_metadata?.full_name ||
+                authUser.email?.split("@")[0] ||
+                "Player";
+
+            const { data: newProfile, error: insertError } = await supabase
+                .from("profiles")
+                .insert([
+                    {
+                        id: authUser.id,
+                        username,
+                        avatar_url: authUser.user_metadata?.avatar_url || null,
+                    },
+                ])
+                .select()
+                .maybeSingle();
+
+            if (insertError) {
+                // Profile insert failed — but don't sign out. The user can still
+                // use the app with a null profile (table creation only needs user.id).
+                console.error("Failed to auto-create profile:", insertError.message, insertError.code);
+                // Try once more with upsert in case there was a race condition
+                const { data: upserted } = await supabase
+                    .from("profiles")
+                    .upsert(
+                        [{ id: authUser.id, username, avatar_url: authUser.user_metadata?.avatar_url || null }],
+                        { onConflict: "id" }
+                    )
+                    .select()
+                    .maybeSingle();
+                if (upserted) setProfile(upserted as Profile);
+            } else if (newProfile) {
+                setProfile(newProfile as Profile);
+            }
+        } catch (e) {
+            console.error("Unexpected error in fetchProfile:", e);
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
     useEffect(() => {
-        // 1. Get initial session
-        supabase.auth.getSession().then(({ data: { session } }) => {
+        let initialized = false;
+
+        // 1. Get the current session once on mount
+        supabase.auth.getSession().then(({ data: { session }, error }) => {
+            if (error) {
+                console.error("getSession error:", error.message);
+                setLoading(false);
+                return;
+            }
+            initialized = true;
             setSession(session);
             setUser(session?.user ?? null);
             if (session?.user) {
-                fetchProfile(session.user.id, session.user);
+                fetchProfile(session.user);
             } else {
                 setLoading(false);
             }
         });
 
-        // 2. Listen for auth changes
-        const {
-            data: { subscription },
-        } = supabase.auth.onAuthStateChange(async (_event, session) => {
+        // 2. Listen for subsequent auth state changes
+        const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
             setSession(session);
             setUser(session?.user ?? null);
+
             if (session?.user) {
-                await fetchProfile(session.user.id, session.user);
+                // Avoid double-fetching on the first INITIAL_SESSION event
+                if (!initialized && _event === "INITIAL_SESSION") return;
+                await fetchProfile(session.user);
             } else {
                 setProfile(null);
                 setLoading(false);
@@ -57,70 +132,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return () => {
             subscription.unsubscribe();
         };
-    }, []);
-
-    const fetchProfile = async (userId: string, authUser?: User) => {
-        try {
-            const { data, error } = await supabase
-                .from("profiles")
-                .select("*")
-                .eq("id", userId)
-                .single();
-
-            if (error) {
-                if (error.code === "PGRST116") {
-                    console.warn("Profile not found in DB. Auto-creating profile...");
-
-                    const username = authUser?.user_metadata?.username
-                        || authUser?.user_metadata?.full_name
-                        || authUser?.email?.split('@')[0]
-                        || "Player";
-
-                    const { data: newProfile, error: insertError } = await supabase
-                        .from("profiles")
-                        .insert([
-                            {
-                                id: userId,
-                                username: username,
-                                avatar_url: authUser?.user_metadata?.avatar_url || null,
-                            }
-                        ])
-                        .select()
-                        .single();
-
-                    if (insertError) {
-                        console.error("Failed to auto-create profile:", insertError);
-                        // Only force logout if we completely fail to create profile
-                        await supabase.auth.signOut();
-                    } else if (newProfile) {
-                        setProfile(newProfile as Profile);
-                    }
-                } else {
-                    console.error("Error fetching profile:", error);
-                }
-            } else if (data) {
-                setProfile(data as Profile);
-            }
-        } catch (e) {
-            console.error(e);
-        } finally {
-            setLoading(false);
-        }
-    };
+    }, [fetchProfile]);
 
     const signOut = async () => {
         await supabase.auth.signOut();
+        setProfile(null);
     };
 
-    const value = {
-        session,
-        user,
-        profile,
-        loading,
-        signOut,
-    };
-
-    return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+    return (
+        <AuthContext.Provider value={{ session, user, profile, loading, signOut }}>
+            {children}
+        </AuthContext.Provider>
+    );
 }
 
 export const useAuth = () => {
