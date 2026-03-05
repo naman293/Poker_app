@@ -190,3 +190,28 @@ export const joinSession = async (
 
   return data as SessionPlayer;
 };
+
+/** Transfer the host role to another player */
+export const transferHost = async (sessionId: string, newHostId: string): Promise<void> => {
+  const { error } = await supabase
+    .from("sessions")
+    .update({ hostId: newHostId })
+    .eq("id", sessionId);
+  if (error) throw new Error(error.message);
+};
+
+/** Update the session's blind levels (blind increase mid-session) */
+export const updateSessionBlinds = async (
+  sessionId: string,
+  currentConfig: SessionConfig,
+  smallBlind: number,
+  bigBlind: number
+): Promise<void> => {
+  const newConfig = { ...currentConfig, smallBlind, bigBlind };
+  const { error } = await supabase
+    .from("sessions")
+    .update({ config: newConfig })
+    .eq("id", sessionId);
+  if (error) throw new Error(error.message);
+};
+

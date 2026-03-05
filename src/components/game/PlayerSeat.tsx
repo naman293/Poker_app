@@ -15,6 +15,7 @@ export interface PlayerData {
   bet?: number;
   lastAction?: string;      // fold, check, call, raise, all_in
   avatar?: string;
+  isDisconnected?: boolean; // offline players detected via presence
 }
 
 interface PlayerSeatProps {
@@ -83,6 +84,9 @@ const PlayerSeat = ({ player, position, index }: PlayerSeatProps) => {
         )}
         {player.isAllIn && (
           <span className="text-[8px] bg-yellow-400/20 text-yellow-400 px-1 py-0.5 rounded font-bold shrink-0">ALL IN</span>
+        )}
+        {player.isDisconnected && (
+          <span className="text-[8px] bg-red-500/20 text-red-400 px-1 py-0.5 rounded font-bold shrink-0" title="Disconnected">📡✗</span>
         )}
       </motion.div>
 
