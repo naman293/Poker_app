@@ -18,18 +18,20 @@ const ChipStack = ({ amount, size = "md", className = "" }: ChipStackProps) => {
 
   return (
     <motion.div
-      className={`flex flex-col-reverse items-center ${className}`}
-      initial={{ opacity: 0, y: 10 }}
+      className={`flex flex-col-reverse items-center cursor-pointer ${className}`}
+      initial={{ opacity: 0, y: 15 }}
       animate={{ opacity: 1, y: 0 }}
+      whileHover={{ y: -4, scale: 1.05 }}
+      transition={{ type: "spring", stiffness: 300, damping: 15 }}
     >
       {Array.from({ length: chipCount }).map((_, i) => (
         <motion.div
           key={i}
           className={`${chipSize} rounded-full bg-gradient-to-r ${chipColors[i % chipColors.length]} border border-foreground/10 shadow-sm`}
           style={{ marginTop: i > 0 ? -4 : 0 }}
-          initial={{ y: -10, opacity: 0 }}
+          initial={{ y: -20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: i * 0.05, type: "spring", stiffness: 300 }}
+          transition={{ delay: i * 0.08, type: "spring", stiffness: 400, damping: 12 }}
         />
       ))}
       <span className="text-[10px] font-heading font-bold mt-1 text-foreground/80">

@@ -218,7 +218,7 @@ export async function applyPlayerAction(
     let newStatus = player.status;
     let newMaxBet = maxBet;
     let newLastRaiserSeat = currentBettingState.lastRaiserSeat;
-    let newLastAction = action;
+    const newLastAction = action;
 
     switch (action) {
         case 'fold':
@@ -300,14 +300,15 @@ export async function applyPlayerAction(
     // Check if betting round is done
     const active = updatedPlayers.filter(p => p.status === 'active');
     const allActed = active.every(p => p.lastAction !== undefined && p.currentBet >= newMaxBet);
-    // All players who are still in the hand are all-in — no more actions possible
-    const allInRunout = notFolded.every(p => p.status === 'all_in');
-    const allInOrFolded = active.length === 0;
 
-    if (allActed || allInOrFolded) {
+    // If only 0 or 1 active players remain and everyone else is all-in, no further action is possible.
+    const activeCount = active.length;
+    const isAllInRunout = activeCount <= 1 && notFolded.every(p => p.status === 'all_in' || p.status === 'active');
+
+    if (allActed || isAllInRunout) {
         // Street is done — advance
         await supabase.from('hands').update({ pot: newPot, current_player_seat: null }).eq('id', handId);
-        await _advanceStreet(handId, sessionId, freshHand.street, freshHand.deck, updatedPlayers, newPot, bigBlind, allInRunout);
+        await _advanceStreet(handId, sessionId, freshHand.street, freshHand.deck, updatedPlayers, newPot, bigBlind, isAllInRunout);
     } else {
         // Continue to next player
         const nextSeat = nextActiveSeatInHand(player.seatIndex, updatedPlayers);
@@ -382,10 +383,11 @@ async function _advanceStreet(
         return;
     }
 
-    // All players are all-in — no player action needed on this or future streets.
+    // All players are all-in (or at most 1 is active) — no player action needed on this or future streets.
     // Update the DB to show the new cards and signal no player is to act.
     const notFolded = players.filter(p => p.status !== 'folded' && p.status !== 'eliminated');
-    const stillAllIn = notFolded.every(p => p.status === 'all_in');
+    const activeCount = notFolded.filter(p => p.status === 'active').length;
+    const stillAllIn = activeCount <= 1 && notFolded.every(p => p.status === 'all_in' || p.status === 'active');
 
     if (allInRunout || stillAllIn) {
         // Deal the street, set no active player, then auto-chain to the next street
@@ -472,7 +474,7 @@ async function _resolveHand(
         const sidePots = calculatePots(playerBets);
 
         // Award each side pot
-        let totalAwarded: Record<string, number> = {};
+        const totalAwarded: Record<string, number> = {};
         for (const pot of sidePots) {
             const eligible = notFolded.filter(p => pot.eligiblePlayerIds.includes(p.playerId));
             if (eligible.length === 0) continue;

@@ -15,7 +15,7 @@ const SessionSummaryPage = () => {
     const [session, setSession] = useState<Session | null>(null);
     const [players, setPlayers] = useState<SessionPlayer[]>([]);
     const [stats, setStats] = useState<PlayerStats[]>([]);
-    const [hands, setHands] = useState<any[]>([]);
+    const [hands, setHands] = useState<Record<string, unknown>[]>([]);
     const [expandedHand, setExpandedHand] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
 
@@ -161,7 +161,7 @@ const SessionSummaryPage = () => {
                                 // Format winners
                                 const winnersText = (() => {
                                     try {
-                                        const wIds: string[] = typeof hand.winner_player_ids === 'string' ? JSON.parse(hand.winner_player_ids) : hand.winner_player_ids;
+                                        const wIds: string[] = typeof hand.winner_player_ids === 'string' ? JSON.parse(hand.winner_player_ids as string) : hand.winner_player_ids as string[];
                                         if (!wIds || wIds.length === 0) return "No winner";
                                         const names = wIds.map(id => players.find(p => p.player_id === id)?.player_name || "Unknown");
                                         return names.join(", ");
@@ -169,20 +169,20 @@ const SessionSummaryPage = () => {
                                 })();
 
                                 return (
-                                    <div key={hand.id} className="flex flex-col">
+                                    <div key={hand.id as string} className="flex flex-col">
                                         {/* Header Row (Click to expand) */}
                                         <div
                                             className="flex items-center justify-between p-4 hover:bg-muted/10 cursor-pointer transition-colors"
-                                            onClick={() => setExpandedHand(isExpanded ? null : hand.id)}
+                                            onClick={() => setExpandedHand(isExpanded ? null : hand.id as string)}
                                         >
                                             <div className="flex items-center gap-4">
                                                 <span className="text-xs font-mono font-bold bg-primary/10 text-primary px-2 py-1 rounded">
-                                                    #{hand.hand_number}
+                                                    #{hand.hand_number as number}
                                                 </span>
                                                 <div className="text-sm">
                                                     <span className="font-medium">{winnersText}</span>
                                                     <span className="text-xs text-muted-foreground mx-2">won pot of</span>
-                                                    <span className="font-bold text-green-400">{hand.pot}</span>
+                                                    <span className="font-bold text-green-400">{hand.pot as number}</span>
                                                 </div>
                                             </div>
                                             <Button variant="ghost" size="icon" className="h-6 w-6 rounded-full shrink-0">
@@ -199,7 +199,7 @@ const SessionSummaryPage = () => {
                                                 {/* Summary of victory */}
                                                 <div className="space-y-2">
                                                     <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Winning Hand</p>
-                                                    <p className="font-medium text-primary">{hand.winning_hand || "Fold"}</p>
+                                                    <p className="font-medium text-primary">{hand.winning_hand as string || "Fold"}</p>
                                                 </div>
 
                                                 {/* Community Cards */}
@@ -208,14 +208,14 @@ const SessionSummaryPage = () => {
                                                     <div className="flex gap-1 flex-wrap">
                                                         {(() => {
                                                             try {
-                                                                const board: any[] = typeof hand.community_cards === 'string' ? JSON.parse(hand.community_cards) : hand.community_cards;
+                                                                const board: Record<string, unknown>[] = typeof hand.community_cards === 'string' ? JSON.parse(hand.community_cards as string) : hand.community_cards as Record<string, unknown>[];
                                                                 if (!board || board.length === 0) return <span className="text-xs italic text-muted-foreground mt-1">Pre-flop finish</span>;
 
                                                                 return board.map((c, i) => {
                                                                     const isRed = c.suit === '♥' || c.suit === '♦';
                                                                     return (
                                                                         <span key={i} className={`inline-flex items-center justify-center w-8 h-10 bg-background border border-border/50 rounded text-sm font-bold shadow-sm ${isRed ? 'text-red-500' : 'text-foreground'}`}>
-                                                                            {c.rank}{c.suit}
+                                                                            {c.rank as string}{c.suit as string}
                                                                         </span>
                                                                     );
                                                                 });

@@ -37,6 +37,8 @@ export interface SessionPlayer {
   current_bet?: number;
   total_bet?: number;
   last_action?: string | null;
+  time_bank_chips?: number;
+  last_seen?: string;
   joined_at: string;
 }
 
@@ -246,5 +248,20 @@ export const endSession = async (
   });
 
   await Promise.all(updates);
+};
+
+/**
+ * Delete a session (only allowed for hosts on waiting/active tables)
+ */
+export const deleteSession = async (sessionId: string): Promise<void> => {
+  const { error } = await supabase
+    .from("sessions")
+    .delete()
+    .eq("id", sessionId);
+
+  if (error) {
+    console.error("Error deleting session:", error);
+    throw new Error(error.message);
+  }
 };
 

@@ -97,8 +97,8 @@ const CreateTableDialog = ({ open, onOpenChange }: CreateTableDialogProps) => {
     try {
       // Host automatically joins their own table
       await joinSession(createdSession.id, profile?.username || "Host", createdSession.hostId);
-    } catch (e: any) {
-      if (!e.message.includes("already joined")) {
+    } catch (e: unknown) {
+      if (e instanceof Error && !e.message.includes("already joined")) {
         console.error(e);
       }
     }

@@ -1,4 +1,6 @@
 import { motion, AnimatePresence } from "framer-motion";
+import { useEffect } from "react";
+import { playCardWhoosh } from "@/lib/sounds";
 
 interface PlayingCardProps {
   suit?: string;
@@ -18,13 +20,23 @@ const suitSymbols: Record<string, { symbol: string; color: string }> = {
 const PlayingCard = ({ suit = "spades", rank = "A", faceDown = false, delay = 0, className = "" }: PlayingCardProps) => {
   const suitInfo = suitSymbols[suit] || suitSymbols.spades;
 
+  // Create a consistent pseudo-random rotation per card to give them personality
+  const rotateZ = faceDown ? 0 : (Math.random() * 6 - 3); // between -3 and +3 degrees
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      playCardWhoosh();
+    }, delay * 1000);
+    return () => clearTimeout(timer);
+  }, [delay]);
+
   return (
     <motion.div
       className={`relative w-14 h-20 rounded-lg shadow-lg cursor-pointer select-none ${className}`}
-      initial={{ rotateY: 180, scale: 0.5, opacity: 0 }}
-      animate={{ rotateY: faceDown ? 180 : 0, scale: 1, opacity: 1 }}
-      transition={{ delay, duration: 0.5, type: "spring", stiffness: 200 }}
-      whileHover={{ y: -4, scale: 1.05 }}
+      initial={{ rotateY: 180, scale: 0.5, opacity: 0, rotateZ: (Math.random() * 20 - 10) }}
+      animate={{ rotateY: faceDown ? 180 : 0, scale: 1, opacity: 1, rotateZ: rotateZ }}
+      transition={{ delay, duration: 0.6, type: "spring", stiffness: 220, damping: 14 }}
+      whileHover={{ y: -8, scale: 1.1, rotateZ: 0, zIndex: 10 }}
       style={{ perspective: 800, transformStyle: "preserve-3d" }}
     >
       {/* Front */}

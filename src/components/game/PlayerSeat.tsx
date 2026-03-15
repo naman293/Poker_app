@@ -72,9 +72,20 @@ const PlayerSeat = ({ player, position, index }: PlayerSeatProps) => {
         animate={player.isActive ? { boxShadow: ["0 0 10px hsl(186 60% 50% / 0.2)", "0 0 22px hsl(186 60% 50% / 0.5)", "0 0 10px hsl(186 60% 50% / 0.2)"] } : {}}
         transition={{ duration: 1.5, repeat: Infinity }}
       >
-        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary/40 to-accent/40 flex items-center justify-center text-xs font-bold font-heading shrink-0">
+        <motion.div
+          className="w-7 h-7 rounded-full bg-gradient-to-br from-primary/40 to-accent/40 flex items-center justify-center text-xs font-bold font-heading shrink-0 border border-white/10 shadow-sm"
+          animate={{
+            scale: player.isActive ? [1, 1.08, 1] : [1, 1.03, 1],
+            y: player.isActive ? [0, -3, 0] : [0, -1, 0]
+          }}
+          transition={{
+            duration: player.isActive ? 2 : 4,
+            repeat: Infinity,
+            ease: "easeInOut"
+          }}
+        >
           {player.name[0]}
-        </div>
+        </motion.div>
         <div className="min-w-0 flex-1">
           <p className="text-[11px] font-semibold truncate">{player.name}</p>
           <p className="text-[9px] text-muted-foreground font-heading">{player.chips.toLocaleString()} chips</p>

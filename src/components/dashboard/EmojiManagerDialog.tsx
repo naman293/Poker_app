@@ -72,8 +72,8 @@ export const EmojiManagerDialog = ({ open, onOpenChange }: { open: boolean, onOp
             setEmojiName("");
             setPreviewUrl(null);
             await loadEmojis(); // refresh list
-        } catch (e: any) {
-            toast.error("Failed to upload: " + e.message);
+        } catch (e: unknown) {
+            toast.error("Upload failed: " + (e instanceof Error ? e.message : "Unknown error"));
         } finally {
             setUploading(false);
         }
