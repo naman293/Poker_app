@@ -63,7 +63,7 @@ const SessionSummaryPage = () => {
         return (
             <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
                 <h2 className="text-xl font-heading mb-4 text-destructive">Session Not Found</h2>
-                <Button onClick={() => navigate("/")}>Return Home</Button>
+                <Button onClick={() => navigate("/dashboard")}>Return Home</Button>
             </div>
         );
     }
@@ -77,7 +77,7 @@ const SessionSummaryPage = () => {
 
                 {/* Header */}
                 <div className="flex items-center gap-4">
-                    <Button variant="ghost" size="icon" onClick={() => navigate("/")}>
+                    <Button variant="ghost" size="icon" onClick={() => navigate("/dashboard")}>
                         <ArrowLeft className="w-6 h-6" />
                     </Button>
                     <div>

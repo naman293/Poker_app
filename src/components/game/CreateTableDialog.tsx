@@ -50,7 +50,7 @@ const CreateTableDialog = ({ open, onOpenChange }: CreateTableDialogProps) => {
       if (authError || !authSession) {
         toast.error("Your login session appears to be expired. Please sign in again.");
         setIsCreating(false);
-        navigate("/auth?returnTo=/");
+        navigate("/auth?returnTo=/dashboard");
         return;
       }
 

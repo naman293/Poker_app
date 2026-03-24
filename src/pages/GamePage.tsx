@@ -192,7 +192,7 @@ const GamePage = () => {
   // ─── Realtime ────────────────────────────────────────────────────────────
 
   useEffect(() => {
-    if (!sessionId) { navigate("/"); return; }
+    if (!sessionId) { navigate("/dashboard"); return; }
 
     const roomSub = supabase
       .channel("room_" + sessionId)
@@ -495,7 +495,7 @@ const GamePage = () => {
       <div className="flex flex-col h-screen overflow-hidden relative" style={{ background: 'linear-gradient(160deg, hsl(230 38% 6%) 0%, hsl(228 32% 9%) 100%)' }}>
         <header className="flex items-center justify-between px-6 py-4 border-b border-amber-500/10 relative z-10 backdrop-blur-md" style={{ background: 'hsl(230 38% 6% / 0.8)' }}>
           <div className="flex items-center gap-4">
-            <button onClick={() => navigate("/")} className="w-9 h-9 rounded-xl bg-muted/40 hover:bg-muted/60 flex items-center justify-center transition-colors">
+            <button onClick={() => navigate("/dashboard")} className="w-9 h-9 rounded-xl bg-muted/40 hover:bg-muted/60 flex items-center justify-center transition-colors">
               <ArrowLeft className="w-4 h-4" />
             </button>
             <div>
@@ -658,7 +658,7 @@ const GamePage = () => {
       {/* Header */}
       <header className="flex items-center justify-between px-4 py-2.5 border-b border-amber-500/10 backdrop-blur-md z-10 shrink-0" style={{ background: 'hsl(230 38% 6% / 0.9)' }}>
         <div className="flex items-center gap-3">
-          <button onClick={() => navigate("/")} className="w-8 h-8 rounded-lg bg-muted/40 hover:bg-muted/60 flex items-center justify-center transition-colors">
+          <button onClick={() => navigate("/dashboard")} className="w-8 h-8 rounded-lg bg-muted/40 hover:bg-muted/60 flex items-center justify-center transition-colors">
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>

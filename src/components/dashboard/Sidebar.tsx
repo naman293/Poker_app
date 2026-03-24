@@ -1,6 +1,5 @@
 import { Home, Gamepad2, BarChart3, User, Settings, Trophy, LogOut } from "lucide-react";
 import { motion } from "framer-motion";
-import GameActions from "./GameActions";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 
@@ -29,16 +28,16 @@ const Sidebar = ({ activeTab, onTabChange }: SidebarProps) => {
   return (
     <aside className="w-64 shrink-0 h-screen flex flex-col border-r border-sidebar-border bg-sidebar sticky top-0 overflow-y-auto">
       {/* Logo */}
-      <div className="px-6 py-6 border-b border-sidebar-border/60">
+      <div className="px-6 py-8 border-b border-sidebar-border/60">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl gold-gradient flex items-center justify-center text-lg shadow-lg shadow-yellow-900/30 shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center text-xl shadow-lg shadow-primary/20 shrink-0 text-white">
             🂱
           </div>
           <div>
-            <h1 className="text-[17px] font-heading font-bold leading-tight" style={{ color: 'hsl(38 85% 60%)' }}>
+            <h1 className="text-xl font-heading font-bold leading-tight text-white">
               TableTales
             </h1>
-            <p className="text-[10px] text-sidebar-foreground/50 tracking-widest uppercase">Premium Club</p>
+            <p className="text-[10px] text-primary font-medium tracking-widest uppercase">Premium Club</p>
           </div>
         </div>
       </div>
@@ -63,9 +62,20 @@ const Sidebar = ({ activeTab, onTabChange }: SidebarProps) => {
         ))}
       </nav>
 
-      {/* Divider + Quick Play */}
-      <div className="px-3 pb-3 border-t border-sidebar-border/60 pt-3">
-        <GameActions />
+      {/* VIP Status Banner */}
+      <div className="p-4 pt-4 mt-auto">
+        <div className="rounded-2xl bg-gradient-to-br from-primary to-amber-600 p-4 relative overflow-hidden group">
+          <div className="relative z-10">
+            <p className="text-[10px] font-bold text-white/80 uppercase tracking-tighter">VIP Status</p>
+            <h3 className="text-sm font-bold text-white mb-3">Upgrade to Pro</h3>
+            <button className="w-full py-1.5 bg-white text-primary font-bold rounded-lg text-[10px] hover:bg-opacity-90 transition-all">
+              Get Full Access
+            </button>
+          </div>
+          <div className="absolute -right-4 -top-4 opacity-10 transform group-hover:scale-110 transition-transform select-none">
+            <Trophy className="w-24 h-24" />
+          </div>
+        </div>
       </div>
 
       {/* User profile strip at bottom */}

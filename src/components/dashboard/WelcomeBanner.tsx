@@ -83,87 +83,36 @@ const WelcomeBanner = () => {
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Hero Banner */}
-      <motion.div
-        className="relative rounded-2xl overflow-hidden"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-      >
-        {/* Background */}
-        <div
-          className="absolute inset-0"
-          style={{
-            background: `
-              radial-gradient(ellipse at 80% 50%, hsl(38 85% 55% / 0.12) 0%, transparent 60%),
-              radial-gradient(ellipse at 20% 80%, hsl(152 55% 48% / 0.08) 0%, transparent 50%),
-              linear-gradient(135deg, hsl(228 32% 11%) 0%, hsl(230 35% 8%) 100%)
-            `,
-          }}
-        />
-        {/* Decorative suit symbols */}
-        <div className="absolute right-8 top-1/2 -translate-y-1/2 text-8xl opacity-[0.04] select-none pointer-events-none font-heading">
-          ♠♥♦♣
+    <div className="space-y-8">
+      {/* Dashboard Header - Simplified to match Stitch design */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h2 className="text-3xl font-heading font-bold text-white mb-1">Player Dashboard</h2>
+          <p className="text-muted-foreground text-sm">
+            {user && username ? `Welcome back, ${username.split(" ")[0]}. Your win rate is up 2.4% this week.` : "Sign in to track wins and host private tables."}
+          </p>
         </div>
-        <div className="absolute inset-0 border border-white/5 rounded-2xl" />
-
-        <div className="relative z-10 px-8 py-8 flex items-center justify-between gap-6">
-          <div className="flex-1">
-            <p className="text-xs text-amber-400/70 uppercase tracking-widest mb-2 font-semibold">
-              {user ? "Welcome back" : "Welcome to"}
-            </p>
-            <motion.h1
-              className="text-3xl font-heading font-bold mb-2 leading-tight"
-              style={{ color: 'hsl(45 95% 72%)' }}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.15 }}
+        
+        <div className="flex gap-3">
+          {user ? (
+            <button
+              className="gold-button px-6 py-3 rounded-xl font-bold flex items-center gap-2 shadow-lg shadow-amber-900/20"
+              onClick={() => navigate("/game")}
             >
-              {user && username ? `${username.split(" ")[0]}, ready to play?` : "TableTales"}
-            </motion.h1>
-            <motion.p
-              className="text-muted-foreground text-sm max-w-md"
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.25 }}
+              <Play className="w-5 h-5" />
+              Join High Stakes Table
+            </button>
+          ) : (
+            <button
+              className="gold-button px-6 py-3 rounded-xl font-bold flex items-center gap-2 shadow-lg shadow-amber-900/20"
+              onClick={() => navigate("/auth")}
             >
-              {user
-                ? `Your private Texas Hold'em league. Create a table or jump into a friend's game.`
-                : "Sign in to track wins, climb the leaderboard, and host private tables."}
-            </motion.p>
-            <motion.div
-              className="flex gap-3 mt-5"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.4 }}
-            >
-              {user ? (
-                <button
-                  className="gold-button px-5 py-2.5 rounded-xl text-sm font-semibold text-amber-950 flex items-center gap-2"
-                  onClick={() => document.getElementById("quick-play-section")?.scrollIntoView({ behavior: "smooth" })}
-                >
-                  <Play className="w-4 h-4" />
-                  Start Playing
-                </button>
-              ) : (
-                <>
-                  <button
-                    className="gold-button px-5 py-2.5 rounded-xl text-sm font-semibold text-amber-950 flex items-center gap-2"
-                    onClick={() => navigate("/auth")}
-                  >
-                    <LogIn className="w-4 h-4" />
-                    Sign In
-                  </button>
-                  <Button variant="outline" size="sm" className="h-10 px-5 border-border/50 hover:border-amber-500/30" onClick={() => navigate("/auth?mode=signup")}>
-                    Create Account
-                  </Button>
-                </>
-              )}
-            </motion.div>
-          </div>
+              <LogIn className="w-5 h-5" />
+              Sign In to Play
+            </button>
+          )}
         </div>
-      </motion.div>
+      </div>
 
       {/* Stats Row */}
       {user && (

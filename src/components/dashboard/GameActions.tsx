@@ -23,12 +23,12 @@ const GameActions = ({ defaultJoinCode }: { defaultJoinCode?: string }) => {
   }, [defaultJoinCode, user]);
 
   const handleCreate = () => {
-    if (!user) navigate("/auth?returnTo=/");
+    if (!user) navigate("/auth?returnTo=/dashboard");
     else setCreateOpen(true);
   };
 
   const handleJoin = () => {
-    if (!user) navigate("/auth?returnTo=/");
+    if (!user) navigate("/auth?returnTo=/dashboard");
     else setJoinOpen(true);
   };
 

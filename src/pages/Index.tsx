@@ -1,7 +1,6 @@
 import { useState } from "react";
 import Sidebar from "@/components/dashboard/Sidebar";
 import WelcomeBanner from "@/components/dashboard/WelcomeBanner";
-import GameActions from "@/components/dashboard/GameActions";
 import RecentSessions from "@/components/dashboard/RecentSessions";
 import LeaderboardPreview from "@/components/dashboard/LeaderboardPreview";
 import Leaderboard from "@/components/dashboard/Leaderboard";
@@ -46,7 +45,7 @@ const Index = () => {
                 <BarChart3 className="w-5 h-5 text-blue-400" />
               </div>
               <div>
-                <h1 className="text-2xl font-heading font-bold" style={{ color: 'hsl(45 95% 78%)' }}>Career Stats</h1>
+                <h1 className="text-2xl font-heading font-bold text-white">Career Stats</h1>
                 <p className="text-xs text-muted-foreground">Track your poker journey</p>
               </div>
             </div>
@@ -56,7 +55,7 @@ const Index = () => {
               animate={{ opacity: 1, y: 0 }}
             >
               <BarChart3 className="w-12 h-12 text-blue-400/30 mb-4" />
-              <h3 className="text-lg font-heading font-semibold mb-2" style={{ color: 'hsl(45 95% 70%)' }}>Keep Playing!</h3>
+              <h3 className="text-lg font-heading font-semibold mb-2 text-primary">Keep Playing!</h3>
               <p className="text-muted-foreground text-sm text-center max-w-xs">
                 Detailed VPIP, PFR, and C-Bet% career tracking coming soon. Play more games to unlock your stats!
               </p>
@@ -73,11 +72,11 @@ const Index = () => {
         return (
           <div className="max-w-2xl mx-auto space-y-6">
             <div className="mb-6">
-              <h1 className="text-2xl font-heading font-bold" style={{ color: 'hsl(45 95% 78%)' }}>Settings</h1>
+              <h1 className="text-2xl font-heading font-bold text-white">Settings</h1>
               <p className="text-xs text-muted-foreground mt-1">Manage your account preferences</p>
             </div>
             <motion.div className="premium-card p-6" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
-              <h2 className="text-base font-heading font-semibold mb-4 pb-3 border-b border-border/50" style={{ color: 'hsl(45 95% 72%)' }}>
+              <h2 className="text-base font-heading font-semibold mb-4 pb-3 border-b border-border/50 text-primary">
                 Profile Identity
               </h2>
               <div className="space-y-4">
@@ -136,7 +135,6 @@ const Index = () => {
         return (
           <div className="max-w-5xl mx-auto space-y-8">
             <WelcomeBanner />
-            <GameActions />
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <RecentSessions limit={5} />
               <LeaderboardPreview />

@@ -13,7 +13,7 @@ const SUITS = ["♠", "♥", "♦", "♣"];
 const AuthPage = () => {
     const { user, loading } = useAuth();
     const [searchParams] = useSearchParams();
-    const returnTo = searchParams.get("returnTo") || "/";
+    const returnTo = searchParams.get("returnTo") || "/dashboard";
     const mode = searchParams.get("mode");
 
     const [isLogin, setIsLogin] = useState(mode !== "signup");
